@@ -1,6 +1,0 @@
-plugins { id 'java-library' }
-dependencies {
-    api project(':flowkit-camunda:camunda-common')
-    api libs.camunda.spring.boot.starter
-    implementation libs.groovy.jsr223
-}

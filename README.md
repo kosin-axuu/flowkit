@@ -1,6 +1,6 @@
 # flowkit
 
-> 面向 Java 开发者的双引擎 BPM 平台与开放接入实践仓库：集成两套**完全隔离、可任选其一独立部署**的流程引擎（**Camunda 7.24 CE** / **Flowable 7.1**）、零引擎依赖的 Java 17 开放接入 SDK（**flowkit-open-client**）、统一运行时流程管理平台（**flowkit-admin** + Vue 3 管理台）以及独立业务接入范例（**flowkit-biz-example**）。
+> 面向 Java 开发者的双引擎 BPM 平台与开放接入实践仓库：集成两套**完全隔离、可任选其一独立部署**的流程引擎（**Camunda 7.24 CE** / **Flowable 7.1**）、零引擎依赖的 Java 17 开放接入 SDK（**axuu-flowkit-open-client**）、统一运行时流程管理平台（**axuu-flowkit-admin** + Vue 3 管理台）以及独立业务接入范例（**axuu-flowkit-biz-example**）。
 
 ![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.12-6DB33F?logo=springboot&logoColor=white)
@@ -16,10 +16,10 @@
 
 ## 核心定位
 
-- **双引擎零耦合，单引擎即可落地**：`flowkit-camunda`（`:8081`）与 `flowkit-flowable`（`:8082`）互不引用、互不调用（[ADR-0005](./docs/adr/0005-two-isolated-engine-apps-in-one-agg-repo.md)）；企业或业务线只需部署其中任意一套引擎即可完成全部流程运行与外部系统接入。
-- **单引擎原生开放接入 + 零依赖 SDK**：双引擎各自内置 `*-open` 模块，直调本引擎 Java API 提供完全对称的 `/api/open/**` 契约（路径与请求体均不含引擎标识），支持免登录接入申请/审批发码、可选 `tenantId` 隔离、全套实例与任务操作及办结回调，启动自动初始化 9 张 `open_*` 轻量表，可脱离管理端独立运行；外部 Java 应用可直接引入零引擎、零 Spring 依赖的 [`flowkit-open-client`](./flowkit-open-client/README.md)。
-- **运行时流程管理平台**：`flowkit-admin`（`:8083`）+ [`flowkit-admin-ui`](./flowkit-admin-ui/README.md) 提供在线 `bpmn-js` 建模、校验部署、版本管理、任务工作台、实例轨迹/变量/迁移/打印导出、流程 BI、RBAC 与正交数据权限、开放接入与租户管理，以及 **CUSTOM 远程表单适配器**（[ADR-0018](./docs/adr/0018-custom-form-remote-adapters.md)）。
-- **引擎能力对照与业务范例分离**：`*-tour` 覆盖 BPMN 2.0 / DMN / CMMN / 作业 / 历史 / 迁移 / 多租户等原生特性对照；具体业务域（请假、立项审批、粮食轮转）统一放在外部示例工程 [`flowkit-biz-example`](./flowkit-biz-example/README.md)，引擎与管理平台均不内嵌业务代码。
+- **双引擎零耦合，单引擎即可落地**：`axuu-flowkit-camunda`（`:8081`）与 `axuu-flowkit-flowable`（`:8082`）互不引用、互不调用（[ADR-0005](./docs/adr/0005-two-isolated-engine-apps-in-one-agg-repo.md)）；企业或业务线只需部署其中任意一套引擎即可完成全部流程运行与外部系统接入。
+- **单引擎原生开放接入 + 零依赖 SDK**：双引擎各自内置 `*-open` 模块，直调本引擎 Java API 提供完全对称的 `/api/open/**` 契约（路径与请求体均不含引擎标识），支持免登录接入申请/审批发码、可选 `tenantId` 隔离、全套实例与任务操作及办结回调，启动自动初始化 9 张 `open_*` 轻量表，可脱离管理端独立运行；外部 Java 应用可直接引入零引擎、零 Spring 依赖的 [`axuu-flowkit-open-client`](./axuu-flowkit-open-client/README.md)。
+- **运行时流程管理平台**：`axuu-flowkit-admin`（`:8083`）+ [`axuu-flowkit-admin-ui`](./axuu-flowkit-admin-ui/README.md) 提供在线 `bpmn-js` 建模、校验部署、版本管理、任务工作台、实例轨迹/变量/迁移/打印导出、流程 BI、RBAC 与正交数据权限、开放接入与租户管理，以及 **CUSTOM 远程表单适配器**（[ADR-0018](./docs/adr/0018-custom-form-remote-adapters.md)）。
+- **引擎能力对照与业务范例分离**：`*-tour` 覆盖 BPMN 2.0 / DMN / CMMN / 作业 / 历史 / 迁移 / 多租户等原生特性对照；具体业务域（请假、立项审批、粮食轮转）统一放在外部示例工程 [`axuu-flowkit-biz-example`](./axuu-flowkit-biz-example/README.md)，引擎与管理平台均不内嵌业务代码。
 
 ---
 
@@ -28,25 +28,25 @@
 ```mermaid
 flowchart LR
     subgraph repo[flowkit]
-        subgraph C[flowkit-camunda :8081]
+        subgraph C[axuu-flowkit-camunda :8081]
             CC[camunda-common] --> CT[camunda-tour]
             CC --> CO[camunda-open /api/open/**]
             CT --> CA[camunda-boot]
             CO --> CA
             CX[camunda-bridge] --> CA
         end
-        subgraph F[flowkit-flowable :8082]
+        subgraph F[axuu-flowkit-flowable :8082]
             FC[flowable-common] --> FT[flowable-tour]
             FC --> FO[flowable-open /api/open/**]
             FT --> FA[flowable-boot]
             FO --> FA
             FX[flowable-bridge] --> FA
         end
-        subgraph AD[flowkit-admin :8083]
+        subgraph AD[axuu-flowkit-admin :8083]
             UI[admin-ui Vue 3] --> AM[管理平台 /api/admin/**]
         end
-        SDK[flowkit-open-client SDK]
-        EX[flowkit-biz-example :8084<br/>leave / initiation / grain]
+        SDK[axuu-flowkit-open-client SDK]
+        EX[axuu-flowkit-biz-example :8084<br/>leave / initiation / grain]
     end
 
     CA --> DB1[(flowkit_camunda)]
@@ -75,10 +75,10 @@ flowchart LR
 | `camunda-open` / `flowable-open` | 库模块 | 单引擎开放接入（`/api/open/**` 与 HMAC `/api/open/admin/**`）：直调本引擎 Java API，启动自动建 9 张 `open_*` 表 |
 | `camunda-bridge` / `flowable-bridge` | 库模块 | 引擎反向桥接出口（`fkAssignListener` / `fkTimeoutNotifyDelegate`）：派单回调与超时催办经 HMAC-SHA256 通知 admin |
 | `camunda-boot` / `flowable-boot` | `8081` / `8082` | 独立引擎可运行应用：装配对应模块、官方 REST、巡展部署初始化与基础身份种子 |
-| `flowkit-admin` | `8083` | 统一运行时流程管理平台：RBAC、组织主数据同步、模型设计部署、工作台、实例运维、BI、开放接入与租户管理 |
-| `flowkit-admin-ui` | `5173`（或内置 `8083`） | Vue 3 + TypeScript + Element Plus + bpmn-js 管理台前端，支持独立托管或打包进 `admin` 一体化部署 |
-| `flowkit-open-client` | Java 17 SDK | 零引擎、零 Spring 依赖的开放接口客户端（仅依赖 `jackson-databind` + JDK `HttpClient`） |
-| `flowkit-biz-example` | `8084` | 业务接入参考实现（请假 / 立项审批 / 粮食轮转），演示 CUSTOM 远程表单适配器与 SDK 直调开放接口 + 办结回调 |
+| `axuu-flowkit-admin` | `8083` | 统一运行时流程管理平台：RBAC、组织主数据同步、模型设计部署、工作台、实例运维、BI、开放接入与租户管理 |
+| `axuu-flowkit-admin-ui` | `5173`（或内置 `8083`） | Vue 3 + TypeScript + Element Plus + bpmn-js 管理台前端，支持独立托管或打包进 `admin` 一体化部署 |
+| `axuu-flowkit-open-client` | Java 17 SDK | 零引擎、零 Spring 依赖的开放接口客户端（仅依赖 `jackson-databind` + JDK `HttpClient`） |
+| `axuu-flowkit-biz-example` | `8084` | 业务接入参考实现（请假 / 立项审批 / 粮食轮转），演示 CUSTOM 远程表单适配器与 SDK 直调开放接口 + 办结回调 |
 
 ### 仓库目录
 
@@ -90,19 +90,19 @@ flowkit/
 ├── docs/adr/                                      # 架构决策记录（ADR-0001 ~ ADR-0018）
 ├── sql/                                           # 数据库初始化脚本（00_create_schemas.sql / 03_biz_admin.sql）
 ├── http/                                          # IntelliJ HTTP Client / VS Code REST Client 联调脚本
-├── flowkit-camunda/                          # 独立 Camunda 引擎 :8081（common / tour / open / bridge / boot）
-├── flowkit-flowable/                         # 独立 Flowable 引擎 :8082（common / tour / open / bridge / boot）
-├── flowkit-admin/                            # 运行时流程管理平台 :8083
-├── flowkit-admin-ui/                         # Vue 3 管理台前端 :5173
-├── flowkit-open-client/                      # 零依赖开放接口 Java SDK
-└── flowkit-biz-example/                      # 独立业务案例仓 :8084（leave / initiation / grain）
+├── axuu-flowkit-camunda/                     # 独立 Camunda 引擎 :8081（common / tour / open / bridge / boot）
+├── axuu-flowkit-flowable/                    # 独立 Flowable 引擎 :8082（common / tour / open / bridge / boot）
+├── axuu-flowkit-admin/                       # 运行时流程管理平台 :8083
+├── axuu-flowkit-admin-ui/                    # Vue 3 管理台前端 :5173
+├── axuu-flowkit-open-client/                 # 零依赖开放接口 Java SDK
+└── axuu-flowkit-biz-example/                 # 独立业务案例仓 :8084（leave / initiation / grain）
 ```
 
 ---
 
 ## 2. 核心能力
 
-### 运行时流程管理（`flowkit-admin` + `admin-ui`）
+### 运行时流程管理（`axuu-flowkit-admin` + `admin-ui`）
 
 - **在线建模与部署闭环**：内置 `bpmn-js` 设计器与引擎命名空间隔离校验、内嵌官方 XSD 校验、自动 DI 布局补齐、候选人策略分层翻译（静态策略部署期展开，动态策略运行时经 `*-bridge` 回调派单）、BPMN 导入/导出（单文件 / ZIP）、多版本快照与部署自动挂起旧版。
 - **任务工作台**：聚合待办 / 已办 / 我发起 / 我的抄送，支持认领/取消认领、审批/驳回、可退回节点查询（反向 BFS + 历史轨迹过滤）与退回、撤回、撤销、转办、委派/归还、前/后加签与减签、站内信提醒与催办。
@@ -117,9 +117,9 @@ flowkit/
 - **发码与鉴权闭环**：业务系统免登录提交接入申请 → 走引擎内绑定审批流 → 末节点写入 `approved=true` 后自动签发 365 天授权码（`fk_<8位前缀>_<密钥>`，库内仅存 SHA-256，明文仅保留至回调成功或管理员确认交付后清除）→ 支持随时吊销即时生效。
 - **租户与系统隔离**：运行接口按 `systemCode + env` 与可选 `tenantId` 严格隔离，支持 `Idempotency-Key` 发起幂等、全量调用审计与办结通用回调（`event="process.completed"`，失败自动重试最多 5 次）。
 
-### 业务案例范例（`flowkit-biz-example`）
+### 业务案例范例（`axuu-flowkit-biz-example`）
 
-在 `8084` 端口独立承载三条互不耦合的业务线（自动在 `flowkit_biz_example` 建表并初始化演示数据），演示零引擎侵入的两种对接方式（详情见 [`flowkit-biz-example/README.md`](./flowkit-biz-example/README.md)）：
+在 `8084` 端口独立承载三条互不耦合的业务线（自动在 `flowkit_biz_example` 建表并初始化演示数据），演示零引擎侵入的两种对接方式（详情见 [`axuu-flowkit-biz-example/README.md`](./axuu-flowkit-biz-example/README.md)）：
 
 | 业务线 | 数据表 | CUSTOM 表单适配器 | 开放接口演示入口 | 参考模板（`resources/bpmn/`） |
 |---|---|---|---|---|
@@ -163,7 +163,7 @@ mysql -uroot -p < sql/03_biz_admin.sql
 
 - 引擎 `ACT_*` 表由各引擎首次启动时通过 `schema-update` 自动创建；
 - 各引擎的 9 张 `open_*` 表由 `*-open` 模块在启动时幂等创建；
-- `flowkit_biz_example` 业务表由 `flowkit-biz-example` 启动时自动创建。
+- `flowkit_biz_example` 业务表由 `axuu-flowkit-biz-example` 启动时自动创建。
 
 ### 第二步：配置数据源与密钥环境变量
 
@@ -189,20 +189,20 @@ mysql -uroot -p < sql/03_biz_admin.sql
 ./gradlew bootJar           # Windows 使用 .\gradlew.bat bootJar
 
 # 1. 启动引擎（任选其一，或同时启动）
-java -jar flowkit-camunda/camunda-boot/build/libs/camunda-boot-1.0.0.jar
-java -jar flowkit-flowable/flowable-boot/build/libs/flowable-boot-1.0.0.jar
+java -jar axuu-flowkit-camunda/camunda-boot/build/libs/camunda-boot-1.0.0.jar
+java -jar axuu-flowkit-flowable/flowable-boot/build/libs/flowable-boot-1.0.0.jar
 
-# 2. 启动管理平台（可选：先按 flowkit-admin-ui/README.md 打包前端并拷入 static/）
-java -jar flowkit-admin/build/libs/flowkit-admin-1.0.0.jar
+# 2. 启动管理平台（可选：先按 axuu-flowkit-admin-ui/README.md 打包前端并拷入 static/）
+java -jar axuu-flowkit-admin/build/libs/axuu-flowkit-admin-1.0.0.jar
 
 # 3. 启动业务案例仓（可选）
-java -jar flowkit-biz-example/build/libs/flowkit-biz-example-1.0.0.jar
+java -jar axuu-flowkit-biz-example/build/libs/axuu-flowkit-biz-example-1.0.0.jar
 ```
 
-前端独立开发模式（详见 [`flowkit-admin-ui/README.md`](./flowkit-admin-ui/README.md)）：
+前端独立开发模式（详见 [`axuu-flowkit-admin-ui/README.md`](./axuu-flowkit-admin-ui/README.md)）：
 
 ```bash
-cd flowkit-admin-ui
+cd axuu-flowkit-admin-ui
 pnpm install
 pnpm dev                    # http://localhost:5173（代理 /api -> http://localhost:8083）
 ```
@@ -222,7 +222,7 @@ pnpm dev                    # http://localhost:5173（代理 /api -> http://loca
 **快速体验两条核心链路**：
 
 1. **开放接入全链路**：登录管理台 →「流程设计 → 流程模型」发布审批流 →「系统管理 → 开放接入」绑定审批流 → 业务系统免登录调用目标引擎 `POST /api/open/access-applications` → 在工作台审批通过（写入 `approved=true`）获取授权码 → 使用授权码或 `FlowkitOpenClient` 发起业务流程、办理/退回并接收办结回调 `event=process.completed`。
-2. **CUSTOM 远程表单适配器**：在「流程设计 → 流程模型」导入 `flowkit-biz-example/src/main/resources/bpmn/` 下模板，表单类型选 `CUSTOM` 并绑定已内置的 `leave` / `initiation` / `grain` 适配器 → 在工作台直接拉取 `8084` 业务表单完成发起与审批。
+2. **CUSTOM 远程表单适配器**：在「流程设计 → 流程模型」导入 `axuu-flowkit-biz-example/src/main/resources/bpmn/` 下模板，表单类型选 `CUSTOM` 并绑定已内置的 `leave` / `initiation` / `grain` 适配器 → 在工作台直接拉取 `8084` 业务表单完成发起与审批。
 
 ---
 
@@ -244,9 +244,9 @@ pnpm dev                    # http://localhost:5173（代理 /api -> http://loca
 
 可申请的 13 项动作 Scope：`instance:start`、`instance:query`、`instance:withdraw`、`instance:variable`、`task:query`、`task:claim`、`task:complete`、`task:return`、`task:transfer`、`task:delegate`、`task:sign`、`task:urge`、`task:cc`。
 
-### Java SDK（`flowkit-open-client`）
+### Java SDK（`axuu-flowkit-open-client`）
 
-零引擎依赖、零 Spring 依赖，可发布到本地 Maven 仓库直接供外部业务系统使用（完整文档见 [`flowkit-open-client/README.md`](./flowkit-open-client/README.md)）：
+零引擎依赖、零 Spring 依赖，可发布到本地 Maven 仓库直接供外部业务系统使用（完整文档见 [`axuu-flowkit-open-client/README.md`](./axuu-flowkit-open-client/README.md)）：
 
 ```java
 FlowkitOpenClient client = FlowkitOpenClient.builder()
@@ -329,9 +329,9 @@ Headers: X-FK-Timestamp: <epoch-ms>
 - 领域术语表：[GLOSSARY.md](./GLOSSARY.md)
 - 架构决策记录（ADR-0001 ~ ADR-0018）：[docs/adr/](./docs/adr)（含引擎 API 版本漂移实证 [ADR-0008](./docs/adr/0008-engine-api-drift.md)、配置打包规范 [ADR-0009](./docs/adr/0009-config-packaging.md) 与 BPMN/DMN/CMMN 方言差异 [ADR-0010](./docs/adr/0010-engine-dialect-and-schema.md)）
 - 数据库初始化：[sql/README.md](./sql/README.md)
-- 管理台前端：[flowkit-admin-ui/README.md](./flowkit-admin-ui/README.md)
-- 开放接口 Java SDK：[flowkit-open-client/README.md](./flowkit-open-client/README.md)
-- 独立业务案例仓：[flowkit-biz-example/README.md](./flowkit-biz-example/README.md)
+- 管理台前端：[axuu-flowkit-admin-ui/README.md](./axuu-flowkit-admin-ui/README.md)
+- 开放接口 Java SDK：[axuu-flowkit-open-client/README.md](./axuu-flowkit-open-client/README.md)
+- 独立业务案例仓：[axuu-flowkit-biz-example/README.md](./axuu-flowkit-biz-example/README.md)
 
 ---
 

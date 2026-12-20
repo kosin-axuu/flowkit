@@ -1,0 +1,57 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: axuu-flowkit-camunda
+  config:
+    import:
+      - optional:file:./application-local.yml
+      - optional:file:../application-local.yml
+      - optional:file:../../application-local.yml
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/flowkit_camunda?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true
+    username: ${MYSQL_USER:flowkit_camunda}
+    password: ${MYSQL_PASSWORD:change-me-mysql-password}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED   # Camunda 强制要求 READ_COMMITTED（否则 ENGINE-12019），MySQL 默认是 REPEATABLE_READ
+
+# Camunda starter 的前缀是 camunda.bpm.*（写成 camunda.* 会被静默忽略，本轮实测纠正）
+# 官方 Webapps（Cockpit / Tasklist / Admin）：http://localhost:8081/camunda  账号 demo / demo
+# 官方 REST：http://localhost:8081/engine-rest
+camunda:
+  bpm:
+    auto-deployment-enabled: false   # 关掉 starter 的 classpath* 自动扫描：定义统一由 DeploymentInitializer 显式部署（可控制顺序、租户、重复过滤与迁移第二版）
+    history-level: full              # T14 历史级别：full（对照 Flowable audit）
+    admin-user:
+      id: demo
+      password: demo
+      firstName: Demo
+    webapp:
+      application-path: /camunda
+      index-redirect-enabled: false  # 不把根路径 / 重定向到官方首页，避免挡住现有探活
+    database:
+      schema-update: true            # ACT_* 表首启自动建
+    job-execution:
+      enabled: true                  # 异步延续/定时边界/重试都靠它
+      core-pool-size: 4
+      max-pool-size: 8
+      queue-capacity: 100
+      lock-time-in-millis: 60000
+
+flowkit:
+  bridge:
+    admin-base-url: ${FF_ADMIN_URL:http://localhost:8083}
+    hook-secret: ${HOOK_SECRET:change-me-in-production-hook-secret}
+  external-worker:
+    enabled: true                    # 内嵌 External Task worker（Camunda 独门技术演示）
+    poll-seconds: 5
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    cn.axuu.flowkit: INFO

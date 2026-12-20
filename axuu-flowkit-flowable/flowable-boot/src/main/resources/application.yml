@@ -1,0 +1,42 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: axuu-flowkit-flowable
+  config:
+    import:
+      - optional:file:./application-local.yml
+      - optional:file:../application-local.yml
+      - optional:file:../../application-local.yml
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/flowkit_flowable?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true
+    username: ${MYSQL_USER:flowkit_flowable}
+    password: ${MYSQL_PASSWORD:change-me-mysql-password}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED   # Camunda 强制要求 READ_COMMITTED（否则 ENGINE-12019），MySQL 默认是 REPEATABLE_READ
+
+# Flowable 聚合 starter 的真实键名（flowable.process.history-level 之类是不存在的键，已删）
+# 官方 REST（Flowable 7 已不再发布官方 Webapp）：
+#   流程 http://localhost:8082/process-api
+#   案例 http://localhost:8082/cmmn-api
+#   决策 http://localhost:8082/dmn-api
+#   身份 http://localhost:8082/idm-api
+flowable:
+  database-schema-update: true       # ACT_* 表首启自动建
+  history-level: audit               # T14 历史级别：audit（对照 Camunda full）
+  async-executor-activate: true      # 异步检斤、定时提醒、消息投递都依赖它
+
+flowkit:
+  bridge:
+    admin-base-url: ${FF_ADMIN_URL:http://localhost:8083}
+    hook-secret: ${HOOK_SECRET:change-me-in-production-hook-secret}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    cn.axuu.flowkit: INFO

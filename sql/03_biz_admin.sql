@@ -422,9 +422,9 @@ INSERT IGNORE INTO bpm_category (id, name, sort, status) VALUES
  (4,'财务费用',40,1);
 
 INSERT IGNORE INTO bpm_form_adapter (id, code, name, base_url, hmac_secret, timeout_ms, status, remark) VALUES
- (1,'leave','请假单（biz-example）','http://localhost:8084',NULL,8000,1,'flowkit-biz-example leave 适配器演示'),
- (2,'initiation','项目立项（biz-example）','http://localhost:8084/initiation',NULL,8000,1,'flowkit-biz-example 立项审批域适配器'),
- (3,'grain','粮食入库（biz-example）','http://localhost:8084/grain',NULL,8000,1,'flowkit-biz-example 粮食轮转域适配器');
+ (1,'leave','请假单（biz-example）','http://localhost:8084',NULL,8000,1,'axuu-flowkit-biz-example leave 适配器演示'),
+ (2,'initiation','项目立项（biz-example）','http://localhost:8084/initiation',NULL,8000,1,'axuu-flowkit-biz-example 立项审批域适配器'),
+ (3,'grain','粮食入库（biz-example）','http://localhost:8084/grain',NULL,8000,1,'axuu-flowkit-biz-example 粮食轮转域适配器');
 
 -- 一级菜单细化：工作台 / 流程设计 / 流程分析 / 系统管理（旧「流程中心」id=2 停用）
 INSERT IGNORE INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort) VALUES

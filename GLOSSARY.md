@@ -161,12 +161,12 @@ _Avoid_: 待办人、潜在审批人
 流程到达节点时决定办理人或候选池成员的规则（角色/部门负责人/岗位/指定人/表单取值），规则存于模型，名单是运行时的计算结果。
 
 **设计器流程**:
-由 flowkit-admin 建模、部署、发起的流程，`form_type=NORMAL` 时表单为平台动态表单（JSON→流程变量），任务工作台功能全量适用。
+由 axuu-flowkit-admin 建模、部署、发起的流程，`form_type=NORMAL` 时表单为平台动态表单（JSON→流程变量），任务工作台功能全量适用。
 _Avoid_: 在线流程、新流程
 
 **CUSTOM 表单 / 表单适配器**:
 `form_type=CUSTOM` 时，admin 按 `bpm_form_adapter` 登记的远程 HTTP 契约拉发起/办理表单并回调业务系统落单；平台不内嵌业务域（ADR-0018）。
 
-**业务案例（flowkit-biz-example）**:
+**业务案例（axuu-flowkit-biz-example）**:
 目标态演示业务线统一落点：请假适配器、立项审批域、粮食轮转域等；与 admin 零坐标依赖，经适配器挂工作台。
 _Avoid_: 把业务域写进 admin

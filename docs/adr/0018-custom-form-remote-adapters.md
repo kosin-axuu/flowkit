@@ -1,8 +1,8 @@
 # 业务表单以远程适配器多态接入公共管理端
 
-上下文：flowkit-admin / admin-ui 是共用平台，不内嵌任何业务域语义。工作台已有 `NORMAL` 动态表单；业务单据需挂发起/办理时，不能把具体业务线写进管理端。决定：启用 `bpm_model.form_type=CUSTOM`，通过登记表 `bpm_form_adapter`（code + baseUrl）以 HTTP 契约多态调用外部业务系统；引擎生命周期仍由 admin 统一发起/办结（认领/加签/退回等平台能力不变）。
+上下文：axuu-flowkit-admin / admin-ui 是共用平台，不内嵌任何业务域语义。工作台已有 `NORMAL` 动态表单；业务单据需挂发起/办理时，不能把具体业务线写进管理端。决定：启用 `bpm_model.form_type=CUSTOM`，通过登记表 `bpm_form_adapter`（code + baseUrl）以 HTTP 契约多态调用外部业务系统；引擎生命周期仍由 admin 统一发起/办结（认领/加签/退回等平台能力不变）。
 
-目标态**业务案例**统一放在独立工程 `flowkit-biz-example`（请假适配器演示、立项审批域、粮食轮转域等），彼此平级、互不融合，也不进入 admin。
+目标态**业务案例**统一放在独立工程 `axuu-flowkit-biz-example`（请假适配器演示、立项审批域、粮食轮转域等），彼此平级、互不融合，也不进入 admin。
 
 ## Considered Options
 
