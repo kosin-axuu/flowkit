@@ -1,0 +1,23 @@
+build/
+.gradle/
+.idea/
+*.iml
+out/
+
+# 管理台前端一体化构建产物（npm run build 后拷入，勿提交）
+flowkit-admin/src/main/resources/static/
+
+# 本地覆盖配置、环境变量与个人 AI 记忆（不提交、不打进 jar）
+application-local.yml
+**/application-local.yml
+.env
+.env.*
+AGENTS.md
+
+# 本地辅助脚本、临时目录与内部过程文档（不纳入开源仓库）
+.tmp/
+tools/
+design-md/
+node_modules/
+docs/PLAN-admin-ui.md
+docs/ROADMAP-*.md

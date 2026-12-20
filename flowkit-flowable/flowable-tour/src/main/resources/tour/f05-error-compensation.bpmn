@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:error id="err1" name="ERR-INBOUND-FAIL" errorCode="ERR-INBOUND-FAIL"/>
+  <bpmn:process id="f05-error-compensation" name="F05 错误边界+事务子流程+规范补偿(association 式)" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:transaction id="tx" name="事务子流程">
+      <bpmn:startEvent id="txStart"/>
+      <bpmn:serviceTask id="step1" name="登记" flowable:delegateExpression="${echoDelegate}"/>
+      <bpmn:serviceTask id="step2" name="检验(可抛错)" flowable:delegateExpression="${errorThrowDelegate}"/>
+      <bpmn:endEvent id="txEnd"/>
+      <bpmn:sequenceFlow id="t1" sourceRef="txStart" targetRef="step1"/>
+      <bpmn:sequenceFlow id="t2" sourceRef="step1" targetRef="step2"/>
+      <bpmn:sequenceFlow id="t3" sourceRef="step2" targetRef="txEnd"/>
+    </bpmn:transaction>
+    <bpmn:boundaryEvent id="errCatch" attachedToRef="tx"><bpmn:errorEventDefinition errorRef="err1"/></bpmn:boundaryEvent>
+    <bpmn:serviceTask id="handled" name="错误处理(拒收登记)" flowable:delegateExpression="${echoDelegate}"/>
+    <bpmn:intermediateThrowEvent id="compThrow" name="触发补偿"><bpmn:compensateEventDefinition activityRef="tx"/></bpmn:intermediateThrowEvent>
+    <bpmn:serviceTask id="compHandler" name="补偿:回滚登记" flowable:isForCompensation="true" flowable:delegateExpression="${compensateResetDelegate}"/>
+    <bpmn:endEvent id="eOK"/>
+    <bpmn:endEvent id="eErr"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="tx"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="tx" targetRef="eOK"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="errCatch" targetRef="handled"/>
+    <bpmn:sequenceFlow id="f4" sourceRef="handled" targetRef="compThrow"/>
+    <bpmn:sequenceFlow id="f5" sourceRef="compThrow" targetRef="eErr"/>
+        <bpmn:association id="assoc1" sourceRef="compThrow" targetRef="compHandler"/>
+  </bpmn:process>
+</bpmn:definitions>

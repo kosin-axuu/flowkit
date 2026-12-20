@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="f07-multi-instance" name="F07 多实例全家桶(对照 t07)" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:serviceTask id="parMI" name="并行MI-loopCardinality+提前完成" flowable:delegateExpression="${echoDelegate}">
+      <bpmn:multiInstanceLoopCharacteristics isSequential="false">
+        <bpmn:loopCardinality xsi:type="bpmn:tFormalExpression">${loopCardinality}</bpmn:loopCardinality>
+        <bpmn:completionCondition xsi:type="bpmn:tFormalExpression">${nrOfCompletedInstances >= 2}</bpmn:completionCondition>
+      </bpmn:multiInstanceLoopCharacteristics>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="seqMI" name="顺序MI-members集合" flowable:delegateExpression="${echoDelegate}">
+      <bpmn:multiInstanceLoopCharacteristics isSequential="true" flowable:collection="${members}" flowable:elementVariable="member">
+        <bpmn:completionCondition xsi:type="bpmn:tFormalExpression">${nrOfCompletedInstances >= 1}</bpmn:completionCondition>
+      </bpmn:multiInstanceLoopCharacteristics>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="reviewMI" name="并行MI用户任务(每人一单)" flowable:assignee="${member2}">
+      <bpmn:multiInstanceLoopCharacteristics isSequential="false" flowable:collection="${members}" flowable:elementVariable="member2">
+        <bpmn:completionCondition xsi:type="bpmn:tFormalExpression">${nrOfCompletedInstances == nrOfInstances}</bpmn:completionCondition>
+      </bpmn:multiInstanceLoopCharacteristics>
+    </bpmn:userTask>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="parMI"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="parMI" targetRef="seqMI"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="seqMI" targetRef="reviewMI"/>
+    <bpmn:sequenceFlow id="f4" sourceRef="reviewMI" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>

@@ -1,0 +1,7 @@
+plugins { id 'java-library' }
+dependencies {
+    api project(':flowkit-flowable:flowable-common')
+    api libs.flowable.spring.boot.starter
+    implementation libs.spring.boot.starter.jdbc
+    compileOnly libs.springdoc.openapi
+}

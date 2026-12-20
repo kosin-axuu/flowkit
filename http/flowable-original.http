@@ -1,0 +1,802 @@
+# flowkit · Flowable 原始案例（:8082）
+# 这是原始案例归档，请保持 {{}} 变量，不要把某次测试得到的 id 写进来。
+# 日常联调请用同目录下的 camunda.http / flowable.http。
+
+# flowkit · Flowable 应用（:8082）
+# 在 IntelliJ 打开本文件，用 HTTP Client 从上到下执行。
+# 统一响应：{"ok":true,"data":...,"error":null}，取字段用 {{name.response.body.$.data.xxx}}
+# 查询/办理接口主要在 /api/tour/**，业务单据与任务在 /api/biz/**。
+# 本文件依赖近期补的查询过滤，请先重新编译并启动 FlowKitFlowableApplication 再跑。
+@host = http://localhost:8082
+
+# ============================================================
+# 查询速查（流程定义 / 运行实例 / 历史 / 任务 / 作业 / 单据）
+# ============================================================
+# 这些接口原来散落在 /api/tour/admin、/api/tour/process，且不能按 key、businessKey 精确过滤。
+# 现已补齐；业务待办 GET /api/biz/task 也支持 processInstanceId、businessKey。
+# 下面不带变量的请求随时可跑；带 {{receiptId}} / {{piId}} 的请先跑完整链路 G1。
+
+### Q1 已部署流程定义
+GET {{host}}/api/tour/admin/definitions?latestOnly=true
+
+### 按 key 查最新流程定义（key=g10-grain-receipt）
+GET {{host}}/api/tour/admin/definitions?latestOnly=true&key=g10-grain-receipt
+
+### 按 key 查最新流程定义（key=g11-rotation-plan）
+GET {{host}}/api/tour/admin/definitions?latestOnly=true&key=g11-rotation-plan
+
+### Q2 运行中实例
+GET {{host}}/api/tour/process/instances
+
+### 查运行中实例（key=g10-grain-receipt）
+GET {{host}}/api/tour/process/instances?key=g10-grain-receipt
+
+### 查运行中实例（key=g10-grain-receipt，businessKey={{receiptId}}）
+GET {{host}}/api/tour/process/instances?key=g10-grain-receipt&businessKey={{receiptId}}
+
+### Q3 实例变量
+GET {{host}}/api/tour/process/{{piId}}/variables
+
+### Q4 待办（tour 与 biz 两套，过滤条件一致）
+GET {{host}}/api/tour/task
+
+### 查待办任务（assignee=keeper）
+GET {{host}}/api/tour/task?assignee=keeper
+
+### 查待办任务（候选组=registrar）
+GET {{host}}/api/tour/task?candidateGroup=registrar
+
+### 查待办任务（processInstanceId={{piId}}）
+GET {{host}}/api/tour/task?processInstanceId={{piId}}
+
+### 查业务待办（processInstanceId={{piId}}）
+GET {{host}}/api/biz/task?processInstanceId={{piId}}
+
+### 查业务待办（businessKey={{receiptId}}）
+GET {{host}}/api/biz/task?businessKey={{receiptId}}
+
+### 查业务待办（assignee=keeper）
+GET {{host}}/api/biz/task?assignee=keeper
+
+### Q5 历史实例（finished 不传=全部；true=已结束；false=未结束）
+GET {{host}}/api/tour/admin/history/instances?key=g10-grain-receipt
+
+### 查历史实例（key=g10-grain-receipt，businessKey={{receiptId}}）
+GET {{host}}/api/tour/admin/history/instances?key=g10-grain-receipt&businessKey={{receiptId}}
+
+### 查历史实例（processInstanceId={{piId}}）
+GET {{host}}/api/tour/admin/history/instances?processInstanceId={{piId}}
+
+### 查历史实例（key=g10-grain-receipt，finished=true）
+GET {{host}}/api/tour/admin/history/instances?key=g10-grain-receipt&finished=true
+
+### Q6 历史活动、历史任务
+GET {{host}}/api/tour/admin/history/activities/{{piId}}
+
+### 查历史任务（assignee=keeper）
+GET {{host}}/api/tour/admin/history/tasks?assignee=keeper
+
+### 查历史任务（processInstanceId={{piId}}）
+GET {{host}}/api/tour/admin/history/tasks?processInstanceId={{piId}}
+
+### Q7 作业（可按 processInstanceId 过滤；含 timerJobs / executableJobs / deadLetterJobs）
+GET {{host}}/api/tour/admin/jobs
+
+### 按实例查作业（processInstanceId={{piId}}）
+GET {{host}}/api/tour/admin/jobs?processInstanceId={{piId}}
+
+### Q8 业务单据
+GET {{host}}/api/biz/grain/receipts
+
+### 查看本收粮单据
+GET {{host}}/api/biz/grain/receipt/{{receiptId}}
+
+### 列出仓房
+GET {{host}}/api/biz/grain/houses
+
+### 列出粮卡
+GET {{host}}/api/biz/grain/cards
+
+### 列出轮换计划
+GET {{host}}/api/biz/grain/plans
+
+### 列出轮换计划明细
+GET {{host}}/api/biz/grain/plan-details
+
+### Q9 OpenAPI（浏览器也可打开 /swagger-ui/index.html）
+GET {{host}}/v3/api-docs
+
+# ============================================================
+# 整链路 G：来粮入库快乐路径（可入库，小麦水分 13.8 → DEDUCT）
+# ============================================================
+# 落库：grain_receipt（提交即插入，含毛重/皮重）；prep/登记之后走扦样、DMN 判定、检斤（异步首次失败约 30 秒重试）、
+# 水杂减量、分仓、平仓、建账 grain_card。监测每 2 分钟一轮，第 2 轮“不宜存”会起草轮换计划并消息启动 g11。
+# 办理人：prep / 平仓 = keeper；车辆登记候选组 registrar，由 reg1 认领。
+# 检斤可能要等约 30 秒；监测不等 4 分钟，用 fire-now 立即触发定时作业。
+
+### G0 确认定义与仓房种子数据
+GET {{host}}/api/tour/admin/definitions?latestOnly=true&key=g10-grain-receipt
+
+### 列出仓房
+GET {{host}}/api/biz/grain/houses
+
+### G1 提交来粮登记（水分 13.8、杂质 1.4、食品安全 PASS → 判定 DEDUCT）
+# @name fSubmit
+POST {{host}}/api/biz/grain/receipt
+Content-Type: application/json
+
+{
+  "plateNo": "豫A12345",
+  "variety": "WHEAT",
+  "grade": "2",
+  "carrier": "中储粮物流河南分公司",
+  "moisture": 13.8,
+  "impurity": 1.4,
+  "foodSafety": "PASS",
+  "grossWeight": 50.2,
+  "tareWeight": 18.1,
+  "tenantId": "WH-N01"
+}
+
+# 取出本单号（先成功执行 G1，再跑后面）
+@receiptId = {{fSubmit.response.body.$.data.receiptId}}
+@piId = {{fSubmit.response.body.$.data.processInstanceId}}
+
+### G2 核对运行实例、变量、待办、业务单据
+GET {{host}}/api/tour/process/instances?key=g10-grain-receipt&businessKey={{receiptId}}
+
+### 查本实例流程变量
+GET {{host}}/api/tour/process/{{piId}}/variables
+
+### 列出收粮单据
+GET {{host}}/api/biz/grain/receipts
+
+### 查看本收粮单据
+GET {{host}}/api/biz/grain/receipt/{{receiptId}}
+
+### 查业务待办（processInstanceId={{piId}}）
+GET {{host}}/api/biz/task?processInstanceId={{piId}}
+
+### G3 入库前准备（keeper 办理 prep）
+# @name fPrepTasks
+GET {{host}}/api/biz/task?processInstanceId={{piId}}&assignee=keeper
+
+# 取出 prepTaskId（响应字段 taskId）
+@prepTaskId = {{fPrepTasks.response.body.$.data[0].taskId}}
+
+### keeper 完成入库前准备
+POST {{host}}/api/biz/task/{{prepTaskId}}/complete
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### G4 车辆登记：reg1 认领（候选组 registrar）并提交动态表单字段
+# @name fRegTasks
+GET {{host}}/api/biz/task?processInstanceId={{piId}}&candidateGroup=registrar
+
+# 取出 regTaskId（响应字段 taskId）
+@regTaskId = {{fRegTasks.response.body.$.data[0].taskId}}
+
+### reg1 认领车辆登记任务
+POST {{host}}/api/biz/task/{{regTaskId}}/claim
+Content-Type: application/json
+
+{
+  "userId": "reg1"
+}
+
+### 提交车辆登记（豫A12345 小麦）
+POST {{host}}/api/biz/task/{{regTaskId}}/complete
+Content-Type: application/json
+
+{
+  "plateNo": "豫A12345",
+  "variety": "WHEAT",
+  "carrier": "中储粮物流河南分公司",
+  "note": "先检后卸，篷布完好，粮温正常"
+}
+
+### G5 观察检斤异步作业（首次失败，约 30 秒后按 R2/PT30S 重试）
+# 若 executableJobs / deadLetterJobs 里还能看到本单作业，稍等半分钟再查一次，再进入 G6。
+GET {{host}}/api/tour/admin/jobs?processInstanceId={{piId}}
+
+### 查看本收粮单据
+GET {{host}}/api/biz/grain/receipt/{{receiptId}}
+
+### G6 平仓（keeper 办理 level；完成后续会建账 grain_card）
+# 若此时还没有 level 任务，说明检斤仍在重试，等作业消失后再查一次任务。
+# @name fLevelTasks
+GET {{host}}/api/biz/task?processInstanceId={{piId}}&assignee=keeper
+
+# 取出 levelTaskId（响应字段 taskId）
+@levelTaskId = {{fLevelTasks.response.body.$.data[0].taskId}}
+
+### keeper 完成平仓（随后建账 grain_card）
+POST {{host}}/api/biz/task/{{levelTaskId}}/complete
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### G7 建账后核对粮卡、仓房、单据状态
+GET {{host}}/api/biz/grain/receipt/{{receiptId}}
+
+### 列出粮卡
+GET {{host}}/api/biz/grain/cards
+
+### 列出仓房
+GET {{host}}/api/biz/grain/houses
+
+### 查本实例流程变量
+GET {{host}}/api/tour/process/{{piId}}/variables
+
+# ============================================================
+# 整链路 G-监测：立即触发两轮巡检，第 2 轮起草轮换计划并启动 g11
+# ============================================================
+# 建账后会挂 2 分钟周期定时器。不必干等：按 processInstanceId 取出 timerJobs[0].id，fire-now 两次。
+# fire-now 只是把定时作业转为可执行作业，等一两秒让执行器跑完，再查下一轮定时器。
+
+### M1 查看本单定时作业
+# @name fTimers1
+GET {{host}}/api/tour/admin/jobs?processInstanceId={{piId}}
+
+# 取出 timerJobId1（响应字段 id）
+@timerJobId1 = {{fTimers1.response.body.$.data.timerJobs[0].id}}
+
+### M2 立即触发第 1 轮监测
+POST {{host}}/api/tour/admin/timer-jobs/{{timerJobId1}}/fire-now
+
+### M3 稍等后取出第 2 轮定时作业并立即触发（第 2 轮会起草计划并消息启动 g11）
+# @name fTimers2
+GET {{host}}/api/tour/admin/jobs?processInstanceId={{piId}}
+
+# 取出 timerJobId2（响应字段 id）
+@timerJobId2 = {{fTimers2.response.body.$.data.timerJobs[0].id}}
+
+### 立即触发第 2 轮监测（将起草轮换计划并启动 g11）
+POST {{host}}/api/tour/admin/timer-jobs/{{timerJobId2}}/fire-now
+
+### M4 查看已起草的轮换计划，以及 g11 运行实例
+GET {{host}}/api/biz/grain/plans
+
+### 列出轮换计划（g11）运行实例
+GET {{host}}/api/tour/process/instances?key=g11-rotation-plan
+
+# ============================================================
+# 整链路 H：轮换委员会会签（并行，li / wang / boss 全票）
+# ============================================================
+# 计划审批是独立实例。先按定义 key 查出 g11 的 processInstanceId，再按实例列任务。
+# 若 IDEA 没能自动取出 g11PiId，从 M4 的 instances 响应里复制到下面变量即可。
+
+### H1 列出 g11 运行实例
+# @name fG11Inst
+GET {{host}}/api/tour/process/instances?key=g11-rotation-plan
+
+# 取出 g11PiId（响应字段 processInstanceId）
+@g11PiId = {{fG11Inst.response.body.$.data[0].processInstanceId}}
+
+### H2 列出会签任务（应有 3 条，assignee 分别为 li / wang / boss）
+# @name fVoteTasks
+GET {{host}}/api/biz/task?processInstanceId={{g11PiId}}
+
+# 取出 vote0、vote1、vote2（响应字段 taskId）
+@vote0 = {{fVoteTasks.response.body.$.data[0].taskId}}
+@vote1 = {{fVoteTasks.response.body.$.data[1].taskId}}
+@vote2 = {{fVoteTasks.response.body.$.data[2].taskId}}
+
+### H3 三人全部同意
+POST {{host}}/api/biz/task/{{vote0}}/complete
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### 委员会第 2 票同意
+POST {{host}}/api/biz/task/{{vote1}}/complete
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### 委员会第 3 票同意
+POST {{host}}/api/biz/task/{{vote2}}/complete
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### H4 计划下达后查看轮入轮出批次、粮卡
+# @name fPlans
+GET {{host}}/api/biz/grain/plans
+
+# 取出 planId（响应字段 id）
+@planId = {{fPlans.response.body.$.data[0].id}}
+
+### 查看轮换计划明细（计划={{planId}}）
+GET {{host}}/api/biz/grain/plan-details?planId={{planId}}
+
+### 列出粮卡
+GET {{host}}/api/biz/grain/cards
+
+### 查历史实例（key=g11-rotation-plan，processInstanceId={{g11PiId}}）
+GET {{host}}/api/tour/admin/history/instances?key=g11-rotation-plan&processInstanceId={{g11PiId}}
+
+# ============================================================
+# 可选：委员会驳回动态回跳（另开或在未投完票时使用）
+# ============================================================
+# Flowable 独门能力：完成并 reject-jump 到任意前序节点（例如还回到 vote）。
+# 先 GET /api/biz/task?processInstanceId={{g11PiId}} 拿到未完成的 taskId，再执行：
+
+# POST {{host}}/api/biz/task/REPLACE_TASK_ID/reject-jump
+# Content-Type: application/json
+#
+# {
+#   "rejectTo": "vote"
+# }
+
+# ============================================================
+# 整链路 J：拒收补偿（水分 15.2 → 判定不合格 → 错误边界 → 拒收登记 → 补偿回滚）
+# ============================================================
+# 这是另一车粮，不要复用前面的 receiptId。登记完成后不用平仓，主线会走拒收并回滚扦样/检斤/减量记录。
+
+### J1 提交不合格来粮
+# @name fRejectSubmit
+POST {{host}}/api/biz/grain/receipt
+Content-Type: application/json
+
+{
+  "plateNo": "豫B66666",
+  "variety": "RICE",
+  "grade": "3",
+  "carrier": "河南粮食运输有限公司",
+  "moisture": 15.2,
+  "impurity": 0.5,
+  "foodSafety": "PASS",
+  "grossWeight": 48.0,
+  "tareWeight": 18.0,
+  "tenantId": "WH-E02"
+}
+
+# 取出 rejReceiptId、rejPiId（响应字段 receiptId / processInstanceId）
+@rejReceiptId = {{fRejectSubmit.response.body.$.data.receiptId}}
+@rejPiId = {{fRejectSubmit.response.body.$.data.processInstanceId}}
+
+### J2 入库前准备
+# @name fRejPrepTasks
+GET {{host}}/api/biz/task?processInstanceId={{rejPiId}}&assignee=keeper
+
+# 取出 rejPrepTaskId（响应字段 taskId）
+@rejPrepTaskId = {{fRejPrepTasks.response.body.$.data[0].taskId}}
+
+### keeper 完成入库前准备
+POST {{host}}/api/biz/task/{{rejPrepTaskId}}/complete
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### J3 车辆登记
+# @name fRejRegTasks
+GET {{host}}/api/biz/task?processInstanceId={{rejPiId}}&candidateGroup=registrar
+
+# 取出 rejRegTaskId（响应字段 taskId）
+@rejRegTaskId = {{fRejRegTasks.response.body.$.data[0].taskId}}
+
+### reg1 认领车辆登记任务
+POST {{host}}/api/biz/task/{{rejRegTaskId}}/claim
+Content-Type: application/json
+
+{
+  "userId": "reg1"
+}
+
+### 提交车辆登记（豫B66666 水稻）
+POST {{host}}/api/biz/task/{{rejRegTaskId}}/complete
+Content-Type: application/json
+
+{
+  "plateNo": "豫B66666",
+  "variety": "RICE",
+  "carrier": "河南粮食运输有限公司",
+  "note": "水分偏高，先登记再按检验结论处置"
+}
+
+### J4 等待检斤/判定结束后查看拒收结果（可能需几十秒）
+GET {{host}}/api/tour/admin/jobs?processInstanceId={{rejPiId}}
+
+### 查看拒收单据结果
+GET {{host}}/api/biz/grain/receipt/{{rejReceiptId}}
+
+### 查历史实例（key=g10-grain-receipt，businessKey={{rejReceiptId}}）
+GET {{host}}/api/tour/admin/history/instances?key=g10-grain-receipt&businessKey={{rejReceiptId}}
+
+### 查看拒收实例的历史活动（含补偿）
+GET {{host}}/api/tour/admin/history/activities/{{rejPiId}}
+
+# ============================================================
+# 整链路 K：问题粮处置 CMMN（复检 → 熏蒸 → 提前轮出申请，完成 htEarly 会消息启动 g11）
+# ============================================================
+# receiptId 用快乐路径 G 的那一单。先完成复检并置 recheckFail / needEarlyOut，才会放出后续任务。
+
+### K1 启动问题粮案例
+# @name fAnomaly
+POST {{host}}/api/biz/anomaly/case
+Content-Type: application/json
+
+{
+  "receiptId": {{receiptId}},
+  "reason": "复检发现霉变粒超标，需熏蒸并评估提前轮出"
+}
+
+# 取出 g12CaseId（响应字段 caseInstanceId）
+@g12CaseId = {{fAnomaly.response.body.$.data.caseInstanceId}}
+
+### K2 复检（keeper，节点 htRecheck）
+# @name fRecheckTasks
+GET {{host}}/api/biz/anomaly/case/{{g12CaseId}}/tasks?key=htRecheck
+
+# 取出 recheckTaskId（响应字段 taskId）
+@recheckTaskId = {{fRecheckTasks.response.body.$.data[0].taskId}}
+
+### 完成复检：不合格并申请提前轮出
+POST {{host}}/api/biz/anomaly/task/{{recheckTaskId}}/complete
+Content-Type: application/json
+
+{
+  "vars": {
+    "recheckFail": true,
+    "needEarlyOut": true
+  }
+}
+
+### K3 熏蒸处理（节点 htFum）
+# @name fFumTasks
+GET {{host}}/api/biz/anomaly/case/{{g12CaseId}}/tasks?key=htFum
+
+# 取出 fumTaskId（响应字段 taskId）
+@fumTaskId = {{fFumTasks.response.body.$.data[0].taskId}}
+
+### 完成熏蒸处理
+POST {{host}}/api/biz/anomaly/task/{{fumTaskId}}/complete
+Content-Type: application/json
+
+{
+  "vars": {
+    "recheckFail": true,
+    "needEarlyOut": true
+  }
+}
+
+### K4 提前轮出申请（完成 htEarly 会消息启动轮换计划流）
+# @name fEarlyTasks
+GET {{host}}/api/biz/anomaly/case/{{g12CaseId}}/tasks?key=htEarly
+
+# 取出 earlyTaskId（响应字段 taskId）
+@earlyTaskId = {{fEarlyTasks.response.body.$.data[0].taskId}}
+
+### 完成提前轮出申请（将消息启动 g11）
+POST {{host}}/api/biz/anomaly/task/{{earlyTaskId}}/complete
+Content-Type: application/json
+
+{
+  "vars": {
+    "needEarlyOut": true
+  }
+}
+
+### K5 回看案例执行，以及是否新起草了轮换计划
+GET {{host}}/api/biz/anomaly/case/{{g12CaseId}}/executions
+
+### 列出本案例当前任务
+GET {{host}}/api/biz/anomaly/case/{{g12CaseId}}/tasks
+
+### 列出轮换计划
+GET {{host}}/api/biz/grain/plans
+
+### 列出轮换计划（g11）运行实例
+GET {{host}}/api/tour/process/instances?key=g11-rotation-plan
+
+# ============================================================
+# TOUR 对照用例（与业务整链路独立，占位符需手工替换）
+# ============================================================
+### 00 OpenAPI
+GET {{host}}/v3/api-docs
+
+### F01 三种网关（对照 t01）
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f01-gateways",
+  "variables": {
+    "route": "a",
+    "note": "f01"
+  }
+}
+
+### F02 事件网关：启动后从 event-subs 拿 executionId 投递消息
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f02-event-gateway",
+  "variables": {}
+}
+
+### F02 事件网关：启动后从 event-subs 拿 executionId 投递消息
+GET {{host}}/api/tour/admin/event-subs
+
+### F02 向事件网关投递消息（把 executionId 换成上面查到的）
+POST {{host}}/api/tour/process/message-event
+Content-Type: application/json
+
+{
+  "name": "msg-f02",
+  "executionId": "REPLACE_EXEC_ID",
+  "payload": {
+    "note": "msg-won"
+  }
+}
+
+### F03 定时三式（中间/边界中断/边界非中断周期）
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f03-timer",
+  "variables": {}
+}
+
+### F04 信号：外部广播能力（对照 Camunda 只能内部抛）
+POST {{host}}/api/tour/process/signal
+Content-Type: application/json
+
+{
+  "name": "sig-clean-done"
+}
+
+### F05 错误+规范补偿（association 式）
+POST {{host}}/api/tour/process/t05/start-with-error
+
+### F06 升级事件
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f06-escalation",
+  "variables": {}
+}
+
+### F07 多实例
+POST {{host}}/api/tour/process/t07/start-multi
+Content-Type: application/json
+
+{
+  "members": [
+    "zhang",
+    "li",
+    "wang"
+  ],
+  "loopCardinality": 3
+}
+
+### F08 子流程+调用活动
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f08-subprocess",
+  "variables": {
+    "note": "call-me"
+  }
+}
+
+### F09 异步
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f09-async",
+  "variables": {}
+}
+
+### F10 Groovy 脚本 + DMN（对照 t10）
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f10-script",
+  "variables": {
+    "note": "hello flowable"
+  }
+}
+
+### DMN 金额分层（决策表独立评估）
+POST {{host}}/api/tour/process/t10/evaluate-dmn
+Content-Type: application/json
+
+{
+  "amount": 8000000
+}
+
+### F11 用户任务 + 经典表单字段
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f11-usertask",
+  "variables": {}
+}
+
+### 按办理人查待办任务（assignee=zhang）
+GET {{host}}/api/tour/task?assignee=zhang
+
+### F12 监听器 + 全局事件审计
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f12-listeners",
+  "variables": {}
+}
+
+### 查看审计日志（n=30）
+GET {{host}}/api/tour/admin/audit?n=30
+
+### F14 历史（audit 级，对照 Camunda full）
+GET {{host}}/api/tour/admin/history/instances?key=f14-history
+
+### F15 失败重试：异步任务首跳失败 + 死信挪移
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f15-job-retry",
+  "variables": {}
+}
+
+### 列出作业
+GET {{host}}/api/tour/admin/jobs
+
+### 把作业挪到死信（把 REPLACE_JOB_ID 换成作业 id）
+POST {{host}}/api/tour/admin/jobs/REPLACE_JOB_ID/to-deadletter
+
+### 从死信重试作业（把 REPLACE_JOB_ID 换成作业 id）
+POST {{host}}/api/tour/admin/dead-letter/REPLACE_JOB_ID/retry?retries=2
+
+### F16 流程实例迁移
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f16-migration",
+  "variables": {}
+}
+
+### 迁移流程实例到目标版本（把 REPLACE 换成实例 id）
+POST {{host}}/api/tour/admin/migrate
+Content-Type: application/json
+
+{
+  "processInstanceId": "REPLACE",
+  "targetKey": "f16-migration",
+  "targetVersion": 2
+}
+
+### F19 CMMN 迷你案例（对照 c-tour-mini）
+POST {{host}}/api/tour/case/create
+Content-Type: application/json
+
+{
+  "amount": 2000000,
+  "needManual": true
+}
+
+### 按案例实例查执行项（把 REPLACE 换成 caseInstanceId）
+GET {{host}}/api/tour/case/executions?caseInstanceId=REPLACE
+
+### 案例内人工任务：先查任务再完成（Flowable 7 用 CmmnTaskService，不走 completePlanItemInstance）
+GET {{host}}/api/tour/case/tasks?caseInstanceId=REPLACE
+### 完成案例内人工任务（把 REPLACE_TASK_ID 换成上面查到的任务 id）
+POST {{host}}/api/tour/case/tasks/REPLACE_TASK_ID/complete
+Content-Type: application/json
+
+{
+  "note": "案例评审通过"
+}
+
+### 手动启动案例计划项（把 REPLACE_PI_ID 换成执行 id）
+POST {{host}}/api/tour/case/executions/REPLACE_PI_ID/manual-start
+
+### 触发案例计划项（把 REPLACE_PI_ID 换成执行 id）
+POST {{host}}/api/tour/case/executions/REPLACE_PI_ID/trigger
+
+### 停用案例计划项（把 REPLACE_PI_ID 换成执行 id）
+POST {{host}}/api/tour/case/executions/REPLACE_PI_ID/disable
+
+### 启用案例计划项（把 REPLACE_PI_ID 换成执行 id）
+POST {{host}}/api/tour/case/executions/REPLACE_PI_ID/enable
+
+### F20 独门：changeActivityState 任意跳转（驳回/快进）
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f20-dynjump",
+  "variables": {}
+}
+
+### 任意跳转活动节点（把 REPLACE_PI_ID 换成实例 id）
+POST {{host}}/api/tour/process/REPLACE_PI_ID/jump
+Content-Type: application/json
+
+{
+  "fromActivityId": "dynjump-j1",
+  "toActivityId": "dynjump-j3"
+}
+
+# F21 独门：历史清理（入口 = ProcessEngineConfiguration#getHistoryCleaningManager）
+### F21 历史清理（olderThanMillis=0 清理全部已结束实例；演示可传 60000 只清 1 分钟前结束的）
+POST {{host}}/api/tour/process/history-clean?olderThanMillis=0
+
+### F22 独门：部署的动态表单（.form JSON）
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "f22-dynamic-form",
+  "variables": {}
+}
+
+### 查待办任务（候选组=registrar）
+GET {{host}}/api/tour/task?candidateGroup=registrar
+
+### 租户
+POST {{host}}/api/tour/admin/deploy-tenant
+Content-Type: application/json
+
+{
+  "tenantId": "WH-N01"
+}
+
+### 按租户 WH-N01 启动 tenant-demo
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "tenant-demo",
+  "tenantId": "WH-N01",
+  "variables": {}
+}
+
+# 删除 / 清理（整链跑完后再执行，不要插在中间跑）
+# 物理删除会清掉业务单据和流程历史。粮卡、仓房种子数据不会被单据删除带走。
+# 入库单删除已包含 g10 流程实例；通用实例删除接口另见注释示例。
+
+### 删除本入库单据（含检验、过磅、扣水以及 g10 流程历史）
+DELETE {{host}}/api/biz/grain/receipt/{{receiptId}}
+
+### 删除驳回演示入库单据
+DELETE {{host}}/api/biz/grain/receipt/{{rejReceiptId}}
+
+### 删除轮换计划及其明细和 g11 流程历史
+DELETE {{host}}/api/biz/grain/plan/{{planId}}
+
+### 删除问题粮处置案例（先终止再删历史）
+DELETE {{host}}/api/biz/anomaly/case/{{g12CaseId}}
+
+# 删除 tour CMMN 案例实例（把 REPLACE_CASE_ID 换成该实例 id 后去掉行首 # 再跑）
+# DELETE {{host}}/api/tour/case/REPLACE_CASE_ID
+
+# 通用：删除指定流程实例（默认同时删除历史）
+# DELETE {{host}}/api/tour/process/instances/{{piId}}?deleteHistory=true&reason=demo-cleanup
+
+# 通用：仅终止运行实例、保留历史
+# DELETE {{host}}/api/tour/process/instances/{{piId}}?deleteHistory=false&reason=demo-cleanup

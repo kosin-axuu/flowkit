@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="t03-timer" camunda:historyTimeToLive="P365D" name="T03 定时三式" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:intermediateCatchEvent id="wait10" name="中间定时10s"><bpmn:timerEventDefinition><bpmn:timeDuration>PT10S</bpmn:timeDuration></bpmn:timerEventDefinition></bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="approve" name="审批(2分钟超时中断,每分钟催办)" camunda:assignee="zhang"/>
+    <bpmn:boundaryEvent id="beTimeout" attachedToRef="approve"><bpmn:timerEventDefinition><bpmn:timeDuration>PT2M</bpmn:timeDuration></bpmn:timerEventDefinition></bpmn:boundaryEvent>
+    <bpmn:boundaryEvent id="beRemind" cancelActivity="false" attachedToRef="approve"><bpmn:timerEventDefinition><bpmn:timeCycle>R/PT1M</bpmn:timeCycle></bpmn:timerEventDefinition></bpmn:boundaryEvent>
+    <bpmn:serviceTask id="timedOut" name="超时自动结束" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:serviceTask id="remind" name="催办提醒(非中断)" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="eDone"/>
+    <bpmn:endEvent id="eTimeout"/>
+    <bpmn:endEvent id="eRemind"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="wait10"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="wait10" targetRef="approve"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="approve" targetRef="eDone"/>
+    <bpmn:sequenceFlow id="f4" sourceRef="beTimeout" targetRef="timedOut"/>
+    <bpmn:sequenceFlow id="f5" sourceRef="timedOut" targetRef="eTimeout"/>
+    <bpmn:sequenceFlow id="f6" sourceRef="beRemind" targetRef="remind"/>
+    <bpmn:sequenceFlow id="f7" sourceRef="remind" targetRef="eRemind"/>
+  </bpmn:process>
+  <bpmn:process id="t03-timer-start" camunda:historyTimeToLive="P365D" name="T03b 定时启动事件(每30分钟)" isExecutable="true">
+    <bpmn:startEvent id="ts">
+      <bpmn:timerEventDefinition><bpmn:timeCycle>R/PT30M</bpmn:timeCycle></bpmn:timerEventDefinition>
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="job" name="周期巡检" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="g1" sourceRef="ts" targetRef="job"/>
+    <bpmn:sequenceFlow id="g2" sourceRef="job" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="t10-script" camunda:historyTimeToLive="P365D" name="T10 Groovy脚本任务" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:scriptTask id="groovy" name="Groovy 转大写" scriptFormat="groovy">
+      <bpmn:script>
+def n = execution.getVariable('note') ?: 'hello'
+execution.setVariable('echo', 'groovy:' + n.toString().toUpperCase())
+      </bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="groovy"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="groovy" targetRef="e1"/>
+  </bpmn:process>
+  <bpmn:process id="t10-dmn" camunda:historyTimeToLive="P365D" name="T10 DMN金额分层" isExecutable="true">
+    <bpmn:startEvent id="dmn-s1"/>
+    <bpmn:businessRuleTask id="dmn-tier" name="决策表:金额→档位" camunda:decisionRef="amountTier" />
+    <bpmn:endEvent id="dmn-e1"/>
+    <bpmn:sequenceFlow id="dmn-f1" sourceRef="dmn-s1" targetRef="dmn-tier"/>
+    <bpmn:sequenceFlow id="dmn-f2" sourceRef="dmn-tier" targetRef="dmn-e1"/>
+  </bpmn:process>
+</bpmn:definitions>

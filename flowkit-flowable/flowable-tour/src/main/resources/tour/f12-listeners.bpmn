@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="f12-listeners" name="F12 监听器三类" isExecutable="true">
+    <bpmn:startEvent id="s1">
+      <bpmn:extensionElements>
+        <flowable:executionListener event="end" delegateExpression="${tourExecutionListener}"/>
+      </bpmn:extensionElements>
+    </bpmn:startEvent>
+    <bpmn:userTask id="listened" name="任务监听器 create/assign/complete/delete" flowable:assignee="zhang">
+      <bpmn:extensionElements>
+        <flowable:taskListener event="create" delegateExpression="${tourTaskListener}"/>
+        <flowable:taskListener event="assignment" delegateExpression="${tourTaskListener}"/>
+        <flowable:taskListener event="complete" delegateExpression="${tourTaskListener}"/>
+        <flowable:taskListener event="delete" delegateExpression="${tourTaskListener}"/>
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="exec" name="执行监听器 end" flowable:delegateExpression="${echoDelegate}">
+      <bpmn:extensionElements>
+        <flowable:executionListener event="end" delegateExpression="${tourExecutionListener}"/>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="listened"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="listened" targetRef="exec">
+      <bpmn:extensionElements>
+        <flowable:executionListener event="take" delegateExpression="${tourExecutionListener}"/>
+      </bpmn:extensionElements>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f3" sourceRef="exec" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>

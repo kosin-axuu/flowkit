@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="f11-usertask" name="F11 用户任务+经典表单字段" isExecutable="true">
+    <bpmn:startEvent id="s1" name="可带开始表单启动">
+      <bpmn:extensionElements>
+        <flowable:formData>
+          <flowable:formProperty id="duration" name="请假天数" type="long" default="3"/>
+          <flowable:formProperty id="reason" name="事由" type="string" required="true"/>
+        </flowable:formData>
+      </bpmn:extensionElements>
+    </bpmn:startEvent>
+    <bpmn:userTask id="fillForm" name="填表任务(经典表单字段)" flowable:assignee="zhang">
+      <bpmn:extensionElements>
+        <flowable:formData>
+          <flowable:formProperty id="approvedDays" name="核定天数" type="long"/>
+          <flowable:formProperty id="comment" name="意见" type="string"/>
+        </flowable:formData>
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:userTask id="review" name="候选任务(li/wang 或候选组 dept-review)" flowable:candidateUsers="li,wang" flowable:candidateGroups="dept-review"/>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="fillForm"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="fillForm" targetRef="review"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="review" targetRef="e1"/>
+  </bpmn:process>
+  <bpmn:process id="f22-dynamic-form" name="F22 独门特色:部署的动态表单(.form 资源)" isExecutable="true">
+    <bpmn:startEvent id="dynamicform-s1"/>
+    <bpmn:userTask id="dynamicform-register" name="来粮登记(动态表单 f22Form)" flowable:formKey="f22Form" flowable:candidateGroups="registrar"/>
+    <bpmn:serviceTask id="dynamicform-done" name="表单值已入库" flowable:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="dynamicform-e1"/>
+    <bpmn:sequenceFlow id="dynamicform-f1" sourceRef="dynamicform-s1" targetRef="dynamicform-register"/>
+    <bpmn:sequenceFlow id="dynamicform-f2" sourceRef="dynamicform-register" targetRef="dynamicform-done"/>
+    <bpmn:sequenceFlow id="dynamicform-f3" sourceRef="dynamicform-done" targetRef="dynamicform-e1"/>
+  </bpmn:process>
+</bpmn:definitions>

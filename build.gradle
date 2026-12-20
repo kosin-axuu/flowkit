@@ -1,0 +1,33 @@
+// flowkit 聚合根构建：Gradle(Groovy DSL)、Java 17、Spring Boot 3.2.12
+// 两个引擎应用（camunda-boot / flowable-boot）互不依赖，见 docs/adr/0005
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.2.12' apply false
+    id 'io.spring.dependency-management' version '1.1.6' apply false
+}
+
+subprojects {
+    apply plugin: 'java'
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(17)
+        }
+    }
+
+    repositories {
+        mavenCentral()
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        // Spring MVC 需要靠字节码里的参数名来绑定 @RequestParam / @PathVariable / @ModelAttribute，
+        // 少了 -parameters 就会在运行期抛 IllegalArgumentException: Name for argument of type [...] not specified。
+        // spring-boot 插件只给 boot 模块加这个开关，library 模块（tour/biz）必须自己加，故统一在根构建里配置。
+        options.compilerArgs << '-parameters'
+    }
+
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+    }
+}

@@ -1,0 +1,18 @@
+plugins {
+    id 'org.springframework.boot'
+    id 'io.spring.dependency-management'
+}
+// flowkit-admin：运行时流程管理第三应用（ADR-0011）。
+// 刻意不依赖任何 camunda-*/flowable-* 模块：对引擎只有 HTTP(官方 REST) 依赖。
+// M1 起引入 spring-security：无状态 JWT（SecurityConfig），登录外的接口全部要求 Bearer token。
+dependencies {
+    implementation libs.spring.boot.starter.web
+    implementation libs.spring.boot.starter.validation
+    implementation libs.spring.boot.starter.security
+    implementation libs.mybatis.plus.spring.boot3
+    implementation libs.springdoc.openapi
+    runtimeOnly libs.mysql.connector
+}
+
+// M5c 邮件通道实装时取消注释（本机离线 Gradle 缓存无该构件，见 MailNotifyChannel 注释）：
+// dependencies { implementation 'org.springframework.boot:spring-boot-starter-mail' }

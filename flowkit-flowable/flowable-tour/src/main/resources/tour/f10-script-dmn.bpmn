@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="f10-script" name="F10 Groovy 脚本任务" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:scriptTask id="groovy" name="Groovy 转大写" scriptFormat="groovy">
+      <bpmn:script>
+def n = execution.getVariable('note') ?: 'hello'
+execution.setVariable('echo', 'groovy:' + n.toString().toUpperCase())
+      </bpmn:script>
+    </bpmn:scriptTask>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="groovy"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="groovy" targetRef="e1"/>
+  </bpmn:process>
+  <bpmn:process id="f10-dmn" name="F10 DMN 金额分层(对照 t10-dmn)" isExecutable="true">
+    <bpmn:startEvent id="dmn-s1"/>
+    <bpmn:serviceTask id="dmn-tier" name="决策表:金额→档位" flowable:type="dmn">
+      <bpmn:extensionElements>
+        <flowable:field name="decisionTableReferenceKey"><flowable:string>fAmountTier</flowable:string></flowable:field>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="dmn-e1"/>
+    <bpmn:sequenceFlow id="dmn-f1" sourceRef="dmn-s1" targetRef="dmn-tier"/>
+    <bpmn:sequenceFlow id="dmn-f2" sourceRef="dmn-tier" targetRef="dmn-e1"/>
+  </bpmn:process>
+</bpmn:definitions>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions targetNamespace="http://flowkit.kosin.com/cmmn" xmlns="http://www.omg.org/spec/CMMN/20151109/MODEL" xmlns:flowable="http://flowable.org/cmmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="case_defs_f19">
+  <case id="f19-mini-case" name="F19 迷你案例(对照 c-tour-mini)">
+    <casePlanModel id="cpm" name="MiniCase">
+      <planItem id="piReview" definitionRef="htReview"/>
+      <planItem id="piCond" definitionRef="condSvc">
+        <entryCriterion sentryRef="sentryBigAmount"/>
+      </planItem>
+      <planItem id="piManual" definitionRef="manualSvc"><itemControl><manualActivationRule>
+          <condition language="juel">${needManual == true}</condition>
+        </manualActivationRule></itemControl></planItem>
+      <planItem id="piMs" definitionRef="msRisk"/>
+      <sentry id="sentryBigAmount"><ifPart><condition language="juel">${amount >= 1000000}</condition></ifPart></sentry>
+      <humanTask id="htReview" name="案例评审"/>
+      <task id="condSvc" name="大额条件服务(自动执行)" flowable:delegateExpression="${echoDelegate}"/>
+      <task id="manualSvc" name="手动激活服务(manualActivationRule)" flowable:delegateExpression="${echoDelegate}"/>
+      <milestone id="msRisk" name="风险识别完成"/>
+    </casePlanModel>
+  </case>
+</definitions>

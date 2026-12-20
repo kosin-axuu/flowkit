@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="t09-async" camunda:historyTimeToLive="P365D" name="T09 异步延续+排他性" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:serviceTask id="sync" name="同步步骤" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:serviceTask id="asyncExcl" name="async=true exclusive=true(默认排他)" camunda:delegateExpression="${echoDelegate}" camunda:async="true" camunda:exclusive="true"/>
+    <bpmn:serviceTask id="asyncA" name="async exclusive=false A" camunda:delegateExpression="${echoDelegate}" camunda:async="true" camunda:exclusive="false"/>
+    <bpmn:serviceTask id="asyncB" name="async exclusive=false B" camunda:delegateExpression="${echoDelegate}" camunda:async="true" camunda:exclusive="false"/>
+    <bpmn:serviceTask id="asyncAfterEnd" name="async-after 收尾" camunda:delegateExpression="${echoDelegate}" camunda:async="after"/>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="sync"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="sync" targetRef="asyncExcl"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="asyncExcl" targetRef="asyncA"/>
+    <bpmn:sequenceFlow id="f4" sourceRef="asyncExcl" targetRef="asyncB"/>
+    <bpmn:sequenceFlow id="f5" sourceRef="asyncA" targetRef="asyncAfterEnd"/>
+    <bpmn:sequenceFlow id="f6" sourceRef="asyncB" targetRef="asyncAfterEnd"/>
+    <bpmn:sequenceFlow id="f7" sourceRef="asyncAfterEnd" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>

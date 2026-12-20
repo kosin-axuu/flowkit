@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions targetNamespace="http://flowkit.kosin.com/cmmn" xmlns:camunda="http://camunda.org/schema/1.0/cmmn" xmlns="http://www.omg.org/spec/CMMN/20151109/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="case_defs_t19">
+  <case camunda:historyTimeToLive="P365D" id="c-tour-mini" name="T19 迷你案例(人工任务+定时+sentry+milestone)">
+    <casePlanModel id="cpm" name="MiniCase">
+      <planItem id="piReview" definitionRef="htReview"/>
+      <planItem id="piCond" definitionRef="condTask">
+        <entryCriterion sentryRef="sentryBigAmount"/>
+      </planItem>
+      <planItem id="piMs" definitionRef="msRisk"/>
+      <sentry id="sentryBigAmount"><ifPart><condition language="juel">${amount >= 1000000}</condition></ifPart></sentry>
+      <humanTask id="htReview" name="案例评审(standalone任务)"/>
+      <task id="condTask" name="大额追加审查(手动完成)"/>
+      <milestone id="msRisk" name="风险识别完成"/>
+    </casePlanModel>
+  </case>
+</definitions>

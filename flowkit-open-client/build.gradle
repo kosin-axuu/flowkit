@@ -1,0 +1,22 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+// 零引擎依赖、零 Spring 依赖、零 admin 依赖的开放接口 Java SDK。
+// 仅依赖 jackson-databind + JDK 17 内置 java.net.http.HttpClient，同时兼容 Camunda / Flowable 单引擎直调。
+java {
+    withSourcesJar()
+}
+
+dependencies {
+    api libs.jackson.databind
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+        }
+    }
+}

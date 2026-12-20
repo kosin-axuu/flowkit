@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="f08-subprocess" name="F08 嵌入子流程+事件子流程+调用活动" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:subProcess id="emb" name="嵌入子流程">
+      <bpmn:startEvent id="subStart"/>
+      <bpmn:serviceTask id="in1" name="子流程步骤1" flowable:delegateExpression="${echoDelegate}"/>
+      <bpmn:userTask id="in2" name="子流程内用户任务(60s被事件子流程打断)" flowable:assignee="zhang"/>
+      <bpmn:endEvent id="subEnd"/>
+      <bpmn:sequenceFlow id="s1f" sourceRef="subStart" targetRef="in1"/>
+      <bpmn:sequenceFlow id="s2f" sourceRef="in1" targetRef="in2"/>
+      <bpmn:sequenceFlow id="s3f" sourceRef="in2" targetRef="subEnd"/>
+    </bpmn:subProcess>
+    <bpmn:subProcess id="evsub" name="事件子流程(定时60s打断宿主)" triggeredByEvent="true">
+      <bpmn:startEvent id="evs"><bpmn:timerEventDefinition><bpmn:timeDuration>PT60S</bpmn:timeDuration></bpmn:timerEventDefinition></bpmn:startEvent>
+      <bpmn:serviceTask id="interrupter" name="打断动作" flowable:delegateExpression="${echoDelegate}"/>
+      <bpmn:endEvent id="eve"/>
+      <bpmn:sequenceFlow id="x1" sourceRef="evs" targetRef="interrupter"/>
+      <bpmn:sequenceFlow id="x2" sourceRef="interrupter" targetRef="eve"/>
+    </bpmn:subProcess>
+    <bpmn:callActivity id="call1" name="调用活动→f08-child" calledElement="f08-child">
+      <bpmn:extensionElements>
+        <flowable:in source="note" target="note"/>
+        <flowable:out source="echo" target="childEcho"/>
+      </bpmn:extensionElements>
+    </bpmn:callActivity>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="emb"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="emb" targetRef="call1"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="call1" targetRef="e1"/>
+  </bpmn:process>
+  <bpmn:process id="f08-child" name="F08 子流程被调方" isExecutable="true">
+    <bpmn:startEvent id="child-s1"/>
+    <bpmn:serviceTask id="child-work" name="child工作" flowable:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="child-e1"/>
+    <bpmn:sequenceFlow id="child-f1" sourceRef="child-s1" targetRef="child-work"/>
+    <bpmn:sequenceFlow id="child-f2" sourceRef="child-work" targetRef="child-e1"/>
+  </bpmn:process>
+</bpmn:definitions>

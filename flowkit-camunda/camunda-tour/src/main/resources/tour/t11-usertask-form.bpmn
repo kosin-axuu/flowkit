@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="t11-usertask" camunda:historyTimeToLive="P365D" name="T11 用户任务与嵌入表单" isExecutable="true">
+    <bpmn:startEvent id="s1">
+      <bpmn:extensionElements>
+        <camunda:formData>
+          <camunda:formField id="duration" label="请假天数" type="long" defaultValue="3"/>
+          <camunda:formField id="reason" label="事由" type="string"/>
+        </camunda:formData>
+      </bpmn:extensionElements>
+    </bpmn:startEvent>
+    <bpmn:userTask id="fillForm" name="填表任务(受理人zhang+字段定义)" camunda:assignee="zhang">
+      <bpmn:extensionElements>
+        <camunda:formData>
+          <camunda:formField id="approvedDays" label="核定天数" type="long"/>
+          <camunda:formField id="comment" label="意见" type="string">
+            <camunda:validation>
+              <camunda:constraint name="maxlength" config="20"/>
+            </camunda:validation>
+          </camunda:formField>
+        </camunda:formData>
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:userTask id="review" name="候选任务(li/wang 或候选组dept-review可认领)" camunda:candidateUsers="li,wang" camunda:candidateGroups="dept-review"/>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="fillForm"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="fillForm" targetRef="review"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="review" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>
+

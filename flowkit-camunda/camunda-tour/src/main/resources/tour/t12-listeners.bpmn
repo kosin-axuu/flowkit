@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="t12-listeners" camunda:historyTimeToLive="P365D" name="T12 监听器三类" isExecutable="true">
+    <bpmn:startEvent id="s1">
+      <bpmn:extensionElements>
+        <camunda:executionListener event="end" delegateExpression="${tourExecutionListener}"/>
+      </bpmn:extensionElements>
+    </bpmn:startEvent>
+    <bpmn:userTask id="listened" name="任务监听器覆盖create/assign/complete/delete" camunda:assignee="zhang">
+      <bpmn:extensionElements>
+        <camunda:taskListener event="create" delegateExpression="${tourTaskListener}"/>
+        <camunda:taskListener event="assignment" delegateExpression="${tourTaskListener}"/>
+        <camunda:taskListener event="complete" delegateExpression="${tourTaskListener}"/>
+        <camunda:taskListener event="delete" delegateExpression="${tourTaskListener}"/>
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="exec" name="执行监听器end" camunda:delegateExpression="${echoDelegate}">
+      <bpmn:extensionElements>
+        <camunda:executionListener event="end" delegateExpression="${tourExecutionListener}"/>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="listened"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="listened" targetRef="exec">
+      <bpmn:extensionElements>
+        <camunda:executionListener event="take" delegateExpression="${tourExecutionListener}"/>
+      </bpmn:extensionElements>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f3" sourceRef="exec" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>

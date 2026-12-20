@@ -1,0 +1,12 @@
+{
+  "key": "f22Form",
+  "name": "来粮登记动态表单",
+  "description": "Flowable 独门：随部署发布的 JSON 表单",
+  "formFields": [
+    { "id": "plateNo", "name": "车牌号", "type": "string", "required": true },
+    { "id": "variety", "name": "品种", "type": "enum", "required": true,
+      "values": [ { "id": "WHEAT", "name": "小麦" }, { "id": "RICE", "name": "稻谷" }, { "id": "MAIZE", "name": "玉米" } ] },
+    { "id": "carrier", "name": "承运方", "type": "string" },
+    { "id": "note", "name": "备注", "type": "multi_line" }
+  ]
+}

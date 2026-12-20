@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:error id="err1" name="ERR-INBOUND-FAIL" errorCode="ERR-INBOUND-FAIL"/>
+  <bpmn:process id="t05-error-compensation" camunda:historyTimeToLive="P365D" name="T05a 错误边界+事务子流程" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:transaction id="tx" name="事务子流程(计量+入库)">
+      <bpmn:startEvent id="txStart"/>
+      <bpmn:serviceTask id="step1" name="计量记录" camunda:delegateExpression="${echoDelegate}"/>
+      <bpmn:serviceTask id="step2" name="检验(可抛错)" camunda:delegateExpression="${errorThrowDelegate}"/>
+      <bpmn:endEvent id="txEnd"/>
+      <bpmn:sequenceFlow id="t1" sourceRef="txStart" targetRef="step1"/>
+      <bpmn:sequenceFlow id="t2" sourceRef="step1" targetRef="step2"/>
+      <bpmn:sequenceFlow id="t3" sourceRef="step2" targetRef="txEnd"/>
+    </bpmn:transaction>
+    <bpmn:boundaryEvent id="errCatch" attachedToRef="tx"><bpmn:errorEventDefinition errorRef="err1"/></bpmn:boundaryEvent>
+    <bpmn:serviceTask id="handled" name="错误处理(拒收登记)" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="eOK"/>
+    <bpmn:endEvent id="eErr"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="tx"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="tx" targetRef="eOK"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="errCatch" targetRef="handled"/>
+    <bpmn:sequenceFlow id="f4" sourceRef="handled" targetRef="eErr"/>
+  </bpmn:process>
+  <bpmn:process id="t05b-compensation" camunda:historyTimeToLive="P365D" name="T05b 正常流+补偿触发" isExecutable="true">
+    <bpmn:startEvent id="compensation-s1"/>
+    <bpmn:subProcess id="compensation-tx2" name="业务事务">
+      <bpmn:startEvent id="compensation-tx2Start"/>
+      <bpmn:serviceTask id="compensation-do1" name="登记" camunda:delegateExpression="${echoDelegate}"/>
+      <bpmn:serviceTask id="compensation-do2" name="过磅" camunda:delegateExpression="${echoDelegate}"/>
+      <bpmn:endEvent id="compensation-tx2End"/>
+      <bpmn:sequenceFlow id="compensation-u1" sourceRef="compensation-tx2Start" targetRef="compensation-do1"/>
+      <bpmn:sequenceFlow id="compensation-u2" sourceRef="compensation-do1" targetRef="compensation-do2"/>
+      <bpmn:sequenceFlow id="compensation-u3" sourceRef="compensation-do2" targetRef="compensation-tx2End"/>
+    </bpmn:subProcess>
+    <bpmn:boundaryEvent id="compensation-compCatch" attachedToRef="compensation-tx2">
+      <bpmn:compensateEventDefinition />
+    </bpmn:boundaryEvent>
+    <bpmn:serviceTask id="compensation-compHandler" name="补偿:回滚登记/过磅" camunda:delegateExpression="${compensateResetDelegate}"/>
+    <bpmn:intermediateThrowEvent id="compensation-throwComp" name="触发补偿"><bpmn:compensateEventDefinition /></bpmn:intermediateThrowEvent>
+    <bpmn:endEvent id="compensation-e1"/>
+    <bpmn:sequenceFlow id="compensation-f1" sourceRef="compensation-s1" targetRef="compensation-tx2"/>
+    <bpmn:sequenceFlow id="compensation-f2" sourceRef="compensation-tx2" targetRef="compensation-throwComp"/>
+    <bpmn:sequenceFlow id="compensation-f3" sourceRef="compensation-throwComp" targetRef="compensation-e1"/>
+    <bpmn:sequenceFlow id="compensation-f4" sourceRef="compensation-compCatch" targetRef="compensation-compHandler"/>
+    <bpmn:sequenceFlow id="compensation-f5" sourceRef="compensation-compHandler" targetRef="compensation-e1"/>
+  </bpmn:process>
+</bpmn:definitions>

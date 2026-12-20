@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://axuu.cn/flowkit/example">
+  <process id="biz_rotation_plan" name="粮食轮转计划审批" isExecutable="true">
+    <startEvent id="start" name="提报轮转计划"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="dept_audit"/>
+    <userTask id="dept_audit" name="业务部审核" flowable:candidateGroups="dept-review"/>
+    <sequenceFlow id="f2" sourceRef="dept_audit" targetRef="leader_approve"/>
+    <userTask id="leader_approve" name="领导批复" flowable:assignee="boss"/>
+    <sequenceFlow id="f3" sourceRef="leader_approve" targetRef="end"/>
+    <endEvent id="end" name="计划下达"/>
+  </process>
+</definitions>

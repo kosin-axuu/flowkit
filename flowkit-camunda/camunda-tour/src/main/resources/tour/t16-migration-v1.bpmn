@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="t16-migration" camunda:historyTimeToLive="P365D" name="T16 可迁移流程 v1" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:userTask id="existingTask" name="既有任务(实例停在这)" camunda:assignee="zhang"/>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="existingTask"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="existingTask" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>

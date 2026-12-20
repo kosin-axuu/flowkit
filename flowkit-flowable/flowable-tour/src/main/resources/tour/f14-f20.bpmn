@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="f14-history" name="F14 历史样本" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:serviceTask id="pre" name="写变量" flowable:delegateExpression="${echoDelegate}"/>
+    <bpmn:userTask id="act" name="人工动作" flowable:assignee="zhang"/>
+    <bpmn:exclusiveGateway id="x" default="fEnd"/>
+    <bpmn:serviceTask id="extra" name="驳回补充" flowable:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="eEnd"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="pre"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="pre" targetRef="act"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="act" targetRef="x"/>
+    <bpmn:sequenceFlow id="fReject" sourceRef="x" targetRef="extra"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${outcome == 'reject'}</bpmn:conditionExpression></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="extra" targetRef="act"/>
+    <bpmn:sequenceFlow id="fEnd" sourceRef="x" targetRef="eEnd"/>
+  </bpmn:process>
+  <bpmn:process id="f15-job-retry" name="F15 失败重试/死信" isExecutable="true">
+    <bpmn:startEvent id="jobretry-s1"/>
+    <bpmn:serviceTask id="jobretry-flaky" name="首跳必败 failOnce" flowable:delegateExpression="${failOnceDelegate}" flowable:async="true">
+      <bpmn:extensionElements>
+        <flowable:failedJobRetryTimeCycle>R2/PT30S</flowable:failedJobRetryTimeCycle>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="jobretry-e1"/>
+    <bpmn:sequenceFlow id="jobretry-f1" sourceRef="jobretry-s1" targetRef="jobretry-flaky"/>
+    <bpmn:sequenceFlow id="jobretry-f2" sourceRef="jobretry-flaky" targetRef="jobretry-e1"/>
+  </bpmn:process>
+  <bpmn:process id="f20-dynjump" name="F20 动态跳转载体(独门)" isExecutable="true">
+    <bpmn:startEvent id="dynjump-s1"/>
+    <bpmn:userTask id="dynjump-j1" name="节点1" flowable:assignee="zhang"/>
+    <bpmn:userTask id="dynjump-j2" name="节点2" flowable:assignee="li"/>
+    <bpmn:userTask id="dynjump-j3" name="节点3" flowable:assignee="wang"/>
+    <bpmn:endEvent id="dynjump-e1"/>
+    <bpmn:sequenceFlow id="dynjump-f1" sourceRef="dynjump-s1" targetRef="dynjump-j1"/>
+    <bpmn:sequenceFlow id="dynjump-f2" sourceRef="dynjump-j1" targetRef="dynjump-j2"/>
+    <bpmn:sequenceFlow id="dynjump-f3" sourceRef="dynjump-j2" targetRef="dynjump-j3"/>
+    <bpmn:sequenceFlow id="dynjump-f4" sourceRef="dynjump-j3" targetRef="dynjump-e1"/>
+  </bpmn:process>
+  <bpmn:process id="tenant-demo" name="租户演示" isExecutable="true">
+    <bpmn:startEvent id="tenantdemo-s1"/>
+    <bpmn:serviceTask id="tenantdemo-echo" name="租户回声" flowable:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="tenantdemo-e1"/>
+    <bpmn:sequenceFlow id="tenantdemo-f1" sourceRef="tenantdemo-s1" targetRef="tenantdemo-echo"/>
+    <bpmn:sequenceFlow id="tenantdemo-f2" sourceRef="tenantdemo-echo" targetRef="tenantdemo-e1"/>
+  </bpmn:process>
+</bpmn:definitions>

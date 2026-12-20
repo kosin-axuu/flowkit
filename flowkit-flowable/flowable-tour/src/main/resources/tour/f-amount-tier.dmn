@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions name="flowforgeDmn" xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:flowable="http://flowable.org/dmn" id="definitions_f_amount" namespace="http://flowkit.kosin.com/dmn">
+  <decision id="fAmountTier" name="金额分层(Flowable DMN 对照)">
+    <decisionTable id="dt1" hitPolicy="FIRST">
+      <input id="i1" label="申请金额">
+        <inputExpression id="ie1" typeRef="double"><text>amount</text></inputExpression>
+      </input>
+      <output id="o1" name="tier" label="档位" typeRef="string"/>
+      <rule id="r1">
+        <inputEntry id="ee1"><text><![CDATA[>= 10000000]]></text></inputEntry>
+        <outputEntry id="oe1"><text>"LARGE"</text></outputEntry>
+      </rule>
+      <rule id="r2">
+        <inputEntry id="ee2"><text><![CDATA[>= 500000]]></text></inputEntry>
+        <outputEntry id="oe2"><text>"MEDIUM"</text></outputEntry>
+      </rule>
+      <rule id="r3">
+        <inputEntry id="ee3"><text><![CDATA[< 500000]]></text></inputEntry>
+        <outputEntry id="oe3"><text>"SMALL"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

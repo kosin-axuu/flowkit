@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:message id="msgF02" name="msg-f02"/>
+  <bpmn:process id="f02-event-gateway" name="F02 事件网关" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:eventBasedGateway id="ebg"/>
+    <bpmn:intermediateCatchEvent id="ceTimer" name="等30秒"><bpmn:timerEventDefinition><bpmn:timeDuration>PT30S</bpmn:timeDuration></bpmn:timerEventDefinition></bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="ceMsg" name="等消息"><bpmn:messageEventDefinition messageRef="msgF02"/></bpmn:intermediateCatchEvent>
+    <bpmn:serviceTask id="winTimer" name="定时先到" flowable:delegateExpression="${echoDelegate}"/>
+    <bpmn:serviceTask id="winMsg" name="消息先到" flowable:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="ebg"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="ebg" targetRef="ceTimer"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="ebg" targetRef="ceMsg"/>
+    <bpmn:sequenceFlow id="f4" sourceRef="ceTimer" targetRef="winTimer"/>
+    <bpmn:sequenceFlow id="f5" sourceRef="ceMsg" targetRef="winMsg"/>
+    <bpmn:sequenceFlow id="f6" sourceRef="winTimer" targetRef="e1"/>
+    <bpmn:sequenceFlow id="f7" sourceRef="winMsg" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>

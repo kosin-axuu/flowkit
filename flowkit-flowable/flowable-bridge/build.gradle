@@ -1,0 +1,7 @@
+plugins { id 'java-library' }
+// 引擎桥接模块：通知出口 Delegate + 派单回调 TaskListener（M5b，ADR 见 ROADMAP 能力注册表两项占位的收口）。
+// 只依赖引擎 API 与 spring-boot-starter-web（RestClient/Jackson），零引擎内核改动。
+dependencies {
+    api libs.spring.boot.starter.web
+    api libs.flowable.spring.boot.starter
+}

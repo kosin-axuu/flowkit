@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="t01-gateways" camunda:historyTimeToLive="P365D" name="T01 三种网关" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:exclusiveGateway id="xg" default="f_toB"/>
+    <bpmn:serviceTask id="taskA" name="排他A-.echoDelegate" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:serviceTask id="taskB" name="排他B(默认路)" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:inclusiveGateway id="ig"/>
+    <bpmn:parallelGateway id="pgS"/>
+    <bpmn:parallelGateway id="pgJ"/>
+    <bpmn:serviceTask id="p1" name="并行1" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:serviceTask id="p2" name="并行2" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="xg"/>
+    <bpmn:sequenceFlow id="f_toA" sourceRef="xg" targetRef="taskA"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${route == 'a'}</bpmn:conditionExpression></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f_toB" sourceRef="xg" targetRef="taskB"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="taskA" targetRef="ig"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="taskB" targetRef="ig"/>
+    <bpmn:sequenceFlow id="f4" sourceRef="ig" targetRef="pgS"/>
+    <bpmn:sequenceFlow id="f5" sourceRef="pgS" targetRef="p1"/>
+    <bpmn:sequenceFlow id="f6" sourceRef="pgS" targetRef="p2"/>
+    <bpmn:sequenceFlow id="f7" sourceRef="p1" targetRef="pgJ"/>
+    <bpmn:sequenceFlow id="f8" sourceRef="p2" targetRef="pgJ"/>
+    <bpmn:sequenceFlow id="f9" sourceRef="pgJ" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>

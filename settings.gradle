@@ -1,0 +1,24 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+plugins {
+    // 自动下载 JDK17 toolchain（首次构建需要网络；离线环境改用本机 JDK17）
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
+}
+rootProject.name = 'flowkit'
+include 'flowkit-camunda:camunda-common'
+include 'flowkit-camunda:camunda-tour'
+include 'flowkit-camunda:camunda-open'
+include 'flowkit-camunda:camunda-boot'
+include 'flowkit-camunda:camunda-bridge'
+include 'flowkit-flowable:flowable-common'
+include 'flowkit-flowable:flowable-tour'
+include 'flowkit-flowable:flowable-open'
+include 'flowkit-flowable:flowable-boot'
+include 'flowkit-flowable:flowable-bridge'
+include 'flowkit-admin'
+include 'flowkit-open-client'
+include 'flowkit-biz-example'

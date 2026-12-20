@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="f16-migration" name="F16 可迁移流程 v2(新增合规复核)" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:userTask id="existingTask" name="既有任务(实例停在这)" flowable:assignee="zhang"/>
+    <bpmn:userTask id="newAuditTask" name="v2新增:合规复核" flowable:assignee="wang"/>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="existingTask"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="existingTask" targetRef="newAuditTask"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="newAuditTask" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>

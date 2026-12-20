@@ -1,0 +1,26 @@
+# flowkit 版本目录（Gradle version catalog）
+# 版本兼容矩阵：Spring Boot 3.2.12 x Camunda 7.24.0(Boot3 支持自 starter 7.21) x Flowable 7.1.0 x MyBatis-Plus 3.5.x(boot3) x MySQL 8 x JDK 17
+[versions]
+springBoot = "3.2.12"
+camunda = "7.24.0"
+flowable = "7.1.0"
+mybatisPlus = "3.5.7"
+mysql = "8.4.0"
+groovy = "4.0.22"
+jackson = "2.15.4"
+springdoc = "2.6.0"
+
+[libraries]
+spring-boot-starter-web = { module = "org.springframework.boot:spring-boot-starter-web", version.ref = "springBoot" }
+spring-boot-starter-jdbc = { module = "org.springframework.boot:spring-boot-starter-jdbc", version.ref = "springBoot" }
+spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation", version.ref = "springBoot" }
+spring-boot-starter-security = { module = "org.springframework.boot:spring-boot-starter-security", version.ref = "springBoot" }
+camunda-spring-boot-starter = { module = "org.camunda.bpm.springboot:camunda-bpm-spring-boot-starter", version.ref = "camunda" }
+camunda-spring-boot-starter-rest = { module = "org.camunda.bpm.springboot:camunda-bpm-spring-boot-starter-rest", version.ref = "camunda" }
+groovy-jsr223 = { module = "org.apache.groovy:groovy-jsr223", version.ref = "groovy" }
+flowable-spring-boot-starter = { module = "org.flowable:flowable-spring-boot-starter", version.ref = "flowable" }
+flowable-spring-boot-starter-rest = { module = "org.flowable:flowable-spring-boot-starter-rest", version.ref = "flowable" }
+mybatis-plus-spring-boot3 = { module = "com.baomidou:mybatis-plus-spring-boot3-starter", version.ref = "mybatisPlus" }
+mysql-connector = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+springdoc-openapi = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }

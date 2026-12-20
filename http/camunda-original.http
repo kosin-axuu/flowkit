@@ -1,0 +1,933 @@
+# flowkit · Camunda 原始案例（:8081）
+# 这是原始案例归档，请保持 {{}} 变量，不要把某次测试得到的 id 写进来。
+# 日常联调请用同目录下的 camunda.http / flowable.http。
+
+# flowkit · Camunda 应用（:8081）
+# 在 IntelliJ 打开本文件，用 HTTP Client 从上到下执行。
+# 统一响应：{"ok":true,"data":...,"error":null}，取字段用 {{name.response.body.$.data.xxx}}
+# 查询/办理接口主要在 /api/tour/**，业务单据在 /api/biz/**。
+# 本文件依赖近期补的查询过滤，请先重新编译并启动 FlowKitCamundaApplication 再跑。
+@host = http://localhost:8081
+
+# ============================================================
+# 查询速查（流程定义 / 运行实例 / 历史 / 任务 / 作业 / 单据）
+# ============================================================
+# 这些接口原来散落在 /api/tour/admin、/api/tour/process，且不能按 key、businessKey 精确过滤；
+# 历史实例默认还只返回未结束的。现已补齐过滤，并新增 GET /api/biz/initiation 立项列表。
+# 下面不带变量的请求随时可跑；带 {{initiationId}} / {{piId}} 的请先跑完整链路 A1。
+
+### Q1 已部署流程定义（latestOnly=true 只看最新版，可按 key 过滤）
+GET {{host}}/api/tour/admin/definitions?latestOnly=true
+
+### 按 key 查最新流程定义（key=biz-initiation）
+GET {{host}}/api/tour/admin/definitions?latestOnly=true&key=biz-initiation
+
+### Q2 运行中实例
+GET {{host}}/api/tour/process/instances
+
+### 查运行中实例（key=biz-initiation）
+GET {{host}}/api/tour/process/instances?key=biz-initiation
+
+### 查运行中实例（key=biz-initiation，businessKey={{initiationId}}）
+GET {{host}}/api/tour/process/instances?key=biz-initiation&businessKey={{initiationId}}
+
+### Q3 实例变量
+GET {{host}}/api/tour/process/{{piId}}/variables
+
+### Q4 待办任务（assignee / candidate / candidateGroup / processInstanceId / businessKey）
+GET {{host}}/api/tour/task
+
+### 查待办任务（assignee=boss）
+GET {{host}}/api/tour/task?assignee=boss
+
+### 查待办任务（候选组=resource-admin）
+GET {{host}}/api/tour/task?candidateGroup=resource-admin
+
+### 查待办任务（processInstanceId={{piId}}）
+GET {{host}}/api/tour/task?processInstanceId={{piId}}
+
+### 查待办任务（businessKey={{initiationId}}）
+GET {{host}}/api/tour/task?businessKey={{initiationId}}
+
+### Q5 历史实例（finished 不传=全部；true=已结束；false=未结束）
+GET {{host}}/api/tour/admin/history/instances?key=biz-initiation
+
+### 查历史实例（key=biz-initiation，businessKey={{initiationId}}）
+GET {{host}}/api/tour/admin/history/instances?key=biz-initiation&businessKey={{initiationId}}
+
+### 查历史实例（processInstanceId={{piId}}）
+GET {{host}}/api/tour/admin/history/instances?processInstanceId={{piId}}
+
+### 查历史实例（key=biz-initiation，finished=true）
+GET {{host}}/api/tour/admin/history/instances?key=biz-initiation&finished=true
+
+### Q6 历史活动、变量明细、历史任务
+GET {{host}}/api/tour/admin/history/activities/{{piId}}
+
+### 查本实例历史变量明细
+GET {{host}}/api/tour/admin/history/details/{{piId}}
+
+### 查历史任务（assignee=boss）
+GET {{host}}/api/tour/admin/history/tasks?assignee=boss
+
+### 查历史任务（processInstanceId={{piId}}）
+GET {{host}}/api/tour/admin/history/tasks?processInstanceId={{piId}}
+
+### Q7 作业（也可用旧参数 pid）
+GET {{host}}/api/tour/admin/jobs
+
+### 按实例查作业（processInstanceId={{piId}}）
+GET {{host}}/api/tour/admin/jobs?processInstanceId={{piId}}
+
+### Q8 业务单据
+GET {{host}}/api/biz/initiation
+
+### 查看本立项单据详情
+GET {{host}}/api/biz/initiation/{{initiationId}}
+
+### 列出本立项当前任务
+GET {{host}}/api/biz/initiation/{{initiationId}}/tasks
+
+### 查看本周工时填报记录
+GET {{host}}/api/biz/timesheet/week
+
+### 查看预算变更单（立项单={{initiationId}}）
+GET {{host}}/api/biz/budget/changes?initiationId={{initiationId}}
+
+### Q9 OpenAPI（浏览器也可打开 /swagger-ui/index.html）
+GET {{host}}/v3/api-docs
+
+# ============================================================
+# 整链路 A：立项审批（可入库，金额 1.2 亿 → 决策会 3 票全票）
+# ============================================================
+# 落库：proj_initiation（提交即插入，归档后 status=APPROVED）、resource_package（打包节点完成时）、
+# personnel_budget（归档时 status=EFFECTIVE）。
+# 办理人：打包认领 boss（候选组 resource-admin）；部门会签 zhang / li / wang；
+# 数字化中心认领 wang（候选组 digital-center）；经理 boss；副总 vp1 / vp2 / vp3。
+# 每拍先查任务再办理。# @name 跑完后，后面的变量会自动带上 id，不用手填 1 或 REPLACE_TASK_ID。
+
+### A0 确认 biz-initiation 已部署
+GET {{host}}/api/tour/admin/definitions?latestOnly=true&key=biz-initiation
+
+### A1 提交立项
+# @name cSubmit
+POST {{host}}/api/biz/initiation/submit
+Content-Type: application/json
+
+{
+  "projectName": "粮食仓房数字化改造二期",
+  "projectType": "ROTATION_REFORM",
+  "amount": 120000000,
+  "packed": 1,
+  "department": "仓储部",
+  "applicant": "zhang",
+  "tenantId": "SUB-A",
+  "deptMembers": [
+    "zhang",
+    "li",
+    "wang"
+  ]
+}
+
+# 取出本单号（先成功执行 A1，再跑后面）
+@initiationId = {{cSubmit.response.body.$.data.initiationId}}
+@piId = {{cSubmit.response.body.$.data.processInstanceId}}
+
+### A2 核对运行实例、变量、待办、业务单据
+GET {{host}}/api/tour/process/instances?key=biz-initiation&businessKey={{initiationId}}
+
+### 查本实例流程变量
+GET {{host}}/api/tour/process/{{piId}}/variables
+
+### 查待办任务（processInstanceId={{piId}}）
+GET {{host}}/api/tour/task?processInstanceId={{piId}}
+
+### 列出立项单据
+GET {{host}}/api/biz/initiation
+
+### 查看本立项单据详情
+GET {{host}}/api/biz/initiation/{{initiationId}}
+
+### A3 列出当前任务（此时应是 packTask）
+# @name cPackTasks
+GET {{host}}/api/biz/initiation/{{initiationId}}/tasks
+
+# 取出 packTaskId（响应字段 taskId）
+@packTaskId = {{cPackTasks.response.body.$.data[0].taskId}}
+
+### A3.1 boss 认领打包任务（候选组 resource-admin）
+POST {{host}}/api/tour/task/{{packTaskId}}/claim
+Content-Type: application/json
+
+{
+  "userId": "boss"
+}
+
+### A3.2 填写资源包并同意（落库 resource_package）
+POST {{host}}/api/biz/initiation/task/{{packTaskId}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve",
+  "extra": {
+    "hoursPlan": 2400,
+    "budgetTotal": 1800000,
+    "ownerGroups": "zhang,li,wang"
+  }
+}
+
+### A4 部门会签：三人各办一次，全部同意
+# @name cDeptTasks
+GET {{host}}/api/biz/initiation/{{initiationId}}/tasks
+
+# 取出 dept0、dept1、dept2（响应字段 taskId）
+@dept0 = {{cDeptTasks.response.body.$.data[0].taskId}}
+@dept1 = {{cDeptTasks.response.body.$.data[1].taskId}}
+@dept2 = {{cDeptTasks.response.body.$.data[2].taskId}}
+
+### A4.1 会签第 1 票
+POST {{host}}/api/biz/initiation/task/{{dept0}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### A4.2 会签第 2 票
+POST {{host}}/api/biz/initiation/task/{{dept1}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### A4.3 会签第 3 票
+POST {{host}}/api/biz/initiation/task/{{dept2}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### A5 数字化中心或签：wang 认领并同意（一票即可）
+# @name cDigitalTasks
+GET {{host}}/api/biz/initiation/{{initiationId}}/tasks
+
+# 取出 digitalTaskId（响应字段 taskId）
+@digitalTaskId = {{cDigitalTasks.response.body.$.data[0].taskId}}
+
+### wang 认领数字化中心任务
+POST {{host}}/api/tour/task/{{digitalTaskId}}/claim
+Content-Type: application/json
+
+{
+  "userId": "wang"
+}
+
+### 数字化中心同意
+POST {{host}}/api/biz/initiation/task/{{digitalTaskId}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### A6 经理同意（本段走快乐路径；驳回演示见下面「可选驳回」）
+# @name cMgrTasks
+GET {{host}}/api/biz/initiation/{{initiationId}}/tasks
+
+# 取出 mgrTaskId（响应字段 taskId）
+@mgrTaskId = {{cMgrTasks.response.body.$.data[0].taskId}}
+
+### 经理同意
+POST {{host}}/api/biz/initiation/task/{{mgrTaskId}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### A7 决策会三人全票（金额 ≥ 1 亿，DMN 规则 UNANIMOUS / requiredVotes=3）
+# @name cVpTasks
+GET {{host}}/api/biz/initiation/{{initiationId}}/tasks
+
+# 取出 vp0、vp1、vp2（响应字段 taskId）
+@vp0 = {{cVpTasks.response.body.$.data[0].taskId}}
+@vp1 = {{cVpTasks.response.body.$.data[1].taskId}}
+@vp2 = {{cVpTasks.response.body.$.data[2].taskId}}
+
+### A7.1 副总第 1 票
+POST {{host}}/api/biz/initiation/task/{{vp0}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### A7.2 副总第 2 票
+POST {{host}}/api/biz/initiation/task/{{vp1}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### A7.3 副总第 3 票
+POST {{host}}/api/biz/initiation/task/{{vp2}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### A8 归档后核对：单据应变为 APPROVED，运行实例消失，历史为已结束
+GET {{host}}/api/biz/initiation
+
+### 查看本立项单据详情
+GET {{host}}/api/biz/initiation/{{initiationId}}
+
+### 列出本立项当前任务
+GET {{host}}/api/biz/initiation/{{initiationId}}/tasks
+
+### 查运行中实例（key=biz-initiation，businessKey={{initiationId}}）
+GET {{host}}/api/tour/process/instances?key=biz-initiation&businessKey={{initiationId}}
+
+### 查历史实例（key=biz-initiation，businessKey={{initiationId}}，finished=true）
+GET {{host}}/api/tour/admin/history/instances?key=biz-initiation&businessKey={{initiationId}}&finished=true
+
+### 查本实例历史活动
+GET {{host}}/api/tour/admin/history/activities/{{piId}}
+
+### 查本实例历史变量明细
+GET {{host}}/api/tour/admin/history/details/{{piId}}
+
+### 查历史任务（processInstanceId={{piId}}）
+GET {{host}}/api/tour/admin/history/tasks?processInstanceId={{piId}}
+
+# ============================================================
+# 可选：经理驳回到部门（另开一单，演示 rejectTo 显式回边）
+# ============================================================
+# 不必跑完归档。走到经理后驳回到 deptTask，再查任务应重新出现 3 个部门会签。
+# 若要继续归档，按 A4–A7 再走一遍即可。不要用前面 A 的 initiationId。
+
+### R1 另提交一笔立项
+# @name cRejectSubmit
+POST {{host}}/api/biz/initiation/submit
+Content-Type: application/json
+
+{
+  "projectName": "仓温监测补强（驳回演示单）",
+  "projectType": "ROTATION_REFORM",
+  "amount": 120000000,
+  "packed": 1,
+  "department": "仓储部",
+  "applicant": "zhang",
+  "tenantId": "SUB-A",
+  "deptMembers": [
+    "zhang",
+    "li",
+    "wang"
+  ]
+}
+
+# 取出 rejInitiationId（响应字段 initiationId）
+@rejInitiationId = {{cRejectSubmit.response.body.$.data.initiationId}}
+
+### R2 打包：查任务、认领、填资源包
+# @name cRejPackTasks
+GET {{host}}/api/biz/initiation/{{rejInitiationId}}/tasks
+
+# 取出 rejPackTaskId（响应字段 taskId）
+@rejPackTaskId = {{cRejPackTasks.response.body.$.data[0].taskId}}
+
+### boss 认领打包任务
+POST {{host}}/api/tour/task/{{rejPackTaskId}}/claim
+Content-Type: application/json
+
+{
+  "userId": "boss"
+}
+
+### 填写资源包并同意（落库 resource_package）
+POST {{host}}/api/biz/initiation/task/{{rejPackTaskId}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve",
+  "extra": {
+    "hoursPlan": 800,
+    "budgetTotal": 600000,
+    "ownerGroups": "zhang,li,wang"
+  }
+}
+
+### R3 部门会签三票同意（与 A4 相同，先查再办）
+# @name cRejDeptTasks
+GET {{host}}/api/biz/initiation/{{rejInitiationId}}/tasks
+
+# 取出 rejDept0、rejDept1、rejDept2（响应字段 taskId）
+@rejDept0 = {{cRejDeptTasks.response.body.$.data[0].taskId}}
+@rejDept1 = {{cRejDeptTasks.response.body.$.data[1].taskId}}
+@rejDept2 = {{cRejDeptTasks.response.body.$.data[2].taskId}}
+
+### 部门会签第 1 票同意
+POST {{host}}/api/biz/initiation/task/{{rejDept0}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### 部门会签第 2 票同意
+POST {{host}}/api/biz/initiation/task/{{rejDept1}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### 部门会签第 3 票同意
+POST {{host}}/api/biz/initiation/task/{{rejDept2}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### R4 数字化中心同意
+# @name cRejDigitalTasks
+GET {{host}}/api/biz/initiation/{{rejInitiationId}}/tasks
+
+# 取出 rejDigitalTaskId（响应字段 taskId）
+@rejDigitalTaskId = {{cRejDigitalTasks.response.body.$.data[0].taskId}}
+
+### wang 认领数字化中心任务
+POST {{host}}/api/tour/task/{{rejDigitalTaskId}}/claim
+Content-Type: application/json
+
+{
+  "userId": "wang"
+}
+
+### 数字化中心同意
+POST {{host}}/api/biz/initiation/task/{{rejDigitalTaskId}}/act
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### R5 经理驳回到部门
+# @name cRejMgrTasks
+GET {{host}}/api/biz/initiation/{{rejInitiationId}}/tasks
+
+# 取出 rejMgrTaskId（响应字段 taskId）
+@rejMgrTaskId = {{cRejMgrTasks.response.body.$.data[0].taskId}}
+
+### 经理驳回到部门会签（rejectTo=deptTask）
+POST {{host}}/api/biz/initiation/task/{{rejMgrTaskId}}/act
+Content-Type: application/json
+
+{
+  "outcome": "reject",
+  "rejectTo": "deptTask"
+}
+
+### R6 驳回后应再次出现部门会签任务
+GET {{host}}/api/biz/initiation/{{rejInitiationId}}/tasks
+
+# ============================================================
+# 整链路 B：工时周期填报（依赖 A 已归档且 packed=1）
+# ============================================================
+# 每周一 08:00 也会自动启动；这里手动触发一轮。会为资源包成员 zhang/li/wang 各插一条 timesheet_record（OPEN）。
+# 填报完成时按 hours 回写为 FILLED。
+
+### B1 手动触发当周填报
+# @name cTsTrigger
+POST {{host}}/api/biz/timesheet/trigger
+
+# 取出 tsPiId（响应字段 processInstanceId）
+@tsPiId = {{cTsTrigger.response.body.$.data.processInstanceId}}
+
+### B2 查看本周已生成的填报记录
+GET {{host}}/api/biz/timesheet/week
+
+### B3 列出填报任务（三人各一条，assignee 为 row.member）
+# @name cTsTasks
+GET {{host}}/api/tour/task?processInstanceId={{tsPiId}}
+
+# 取出 ts0、ts1、ts2（响应字段 id）
+@ts0 = {{cTsTasks.response.body.$.data[0].id}}
+@ts1 = {{cTsTasks.response.body.$.data[1].id}}
+@ts2 = {{cTsTasks.response.body.$.data[2].id}}
+
+### B4 三人分别填报工时（tour 任务完成，变量名必须是 hours）
+POST {{host}}/api/tour/task/{{ts0}}/complete
+Content-Type: application/json
+
+{
+  "variables": {
+    "hours": 40
+  }
+}
+
+### 第二人填报工时 36 小时
+POST {{host}}/api/tour/task/{{ts1}}/complete
+Content-Type: application/json
+
+{
+  "variables": {
+    "hours": 36
+  }
+}
+
+### 第三人填报工时 32 小时
+POST {{host}}/api/tour/task/{{ts2}}/complete
+Content-Type: application/json
+
+{
+  "variables": {
+    "hours": 32
+  }
+}
+
+### B5 回看本周记录，状态应为 FILLED
+GET {{host}}/api/biz/timesheet/week
+
+# ============================================================
+# 整链路 C：预算变更（消息启动 biz-budget，依赖 A 已归档）
+# ============================================================
+# 经理任务 assignee=boss；财务任务候选组 finance，由 fin1 认领。
+
+### C1 提交预算变更
+# @name cBudget
+POST {{host}}/api/biz/budget/change
+Content-Type: application/json
+
+{
+  "initiationId": {{initiationId}},
+  "changeAmount": 500000,
+  "reason": "新增仓温监测算法工程师 2 名"
+}
+
+# 取出 budgetPiId（响应字段 processInstanceId）
+@budgetPiId = {{cBudget.response.body.$.data.processInstanceId}}
+
+### C2 查看变更单（应为 PENDING）
+GET {{host}}/api/biz/budget/changes?initiationId={{initiationId}}
+
+### C3 经理复核同意
+# @name cBudgetMgrTasks
+GET {{host}}/api/tour/task?processInstanceId={{budgetPiId}}
+
+# 取出 budgetMgrTaskId（响应字段 id）
+@budgetMgrTaskId = {{cBudgetMgrTasks.response.body.$.data[0].id}}
+
+### 经理同意预算变更
+POST {{host}}/api/tour/task/{{budgetMgrTaskId}}/complete
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### C4 财务认领并同意
+# @name cBudgetFinTasks
+GET {{host}}/api/tour/task?processInstanceId={{budgetPiId}}
+
+# 取出 budgetFinTaskId（响应字段 id）
+@budgetFinTaskId = {{cBudgetFinTasks.response.body.$.data[0].id}}
+
+### fin1 认领财务审核任务
+POST {{host}}/api/tour/task/{{budgetFinTaskId}}/claim
+Content-Type: application/json
+
+{
+  "userId": "fin1"
+}
+
+### 财务同意预算变更
+POST {{host}}/api/tour/task/{{budgetFinTaskId}}/complete
+Content-Type: application/json
+
+{
+  "outcome": "approve"
+}
+
+### C5 回看变更单结果
+GET {{host}}/api/biz/budget/changes?initiationId={{initiationId}}
+
+### 查历史实例（key=biz-budget，processInstanceId={{budgetPiId}}）
+GET {{host}}/api/tour/admin/history/instances?key=biz-budget&processInstanceId={{budgetPiId}}
+
+# ============================================================
+# 整链路 D：项目执行异常 CMMN（原因说明 → 整改方案 → 预算变更申请）
+# ============================================================
+# 完成整改方案时置 needBudget=true，会放出 htBudget；完成 htBudget 会消息联动预算审批流。
+# 查询 executions 时可带 activityId，避免在一堆案例执行里手翻。
+
+### D1 启动异常案例
+# @name cAnomaly
+POST {{host}}/api/biz/anomaly/case
+Content-Type: application/json
+
+{
+  "initiationId": {{initiationId}},
+  "reason": "施工进度滞后约 40%，需追加监测设备预算"
+}
+
+# 取出 caseId（响应字段 caseInstanceId）
+@caseId = {{cAnomaly.response.body.$.data.caseInstanceId}}
+
+### D2 原因说明
+# @name cHtReason
+GET {{host}}/api/biz/anomaly/case/{{caseId}}/executions?activityId=htReason
+
+# 取出 htReasonExec（响应字段 caseExecutionId）
+@htReasonExec = {{cHtReason.response.body.$.data[0].caseExecutionId}}
+
+### 完成原因说明
+POST {{host}}/api/biz/anomaly/execution/{{htReasonExec}}/complete
+Content-Type: application/json
+
+{
+  "vars": {
+    "reason": "施工进度滞后约 40%，监测设备到货延迟"
+  }
+}
+
+### D3 整改方案（置 needBudget，放出预算变更申请）
+# @name cHtFix
+GET {{host}}/api/biz/anomaly/case/{{caseId}}/executions?activityId=htFix
+
+# 取出 htFixExec（响应字段 caseExecutionId）
+@htFixExec = {{cHtFix.response.body.$.data[0].caseExecutionId}}
+
+### 完成整改方案并置 needBudget=true
+POST {{host}}/api/biz/anomaly/execution/{{htFixExec}}/complete
+Content-Type: application/json
+
+{
+  "vars": {
+    "needBudget": true,
+    "changeAmount": 300000
+  }
+}
+
+### D4 预算变更申请
+# @name cHtBudget
+GET {{host}}/api/biz/anomaly/case/{{caseId}}/executions?activityId=htBudget
+
+# 取出 htBudgetExec（响应字段 caseExecutionId）
+@htBudgetExec = {{cHtBudget.response.body.$.data[0].caseExecutionId}}
+
+### 完成预算变更申请（消息联动预算流）
+POST {{host}}/api/biz/anomaly/execution/{{htBudgetExec}}/complete
+Content-Type: application/json
+
+{
+  "vars": {
+    "needBudget": true,
+    "changeAmount": 300000
+  }
+}
+
+### D5 回看案例执行与因此联动出来的预算变更
+GET {{host}}/api/biz/anomaly/case/{{caseId}}/executions
+
+### 查看预算变更单（立项单={{initiationId}}）
+GET {{host}}/api/biz/budget/changes?initiationId={{initiationId}}
+
+# ============================================================
+# TOUR 对照用例（与业务整链路独立，占位符需手工替换）
+# ============================================================
+### 00 OpenAPI
+GET {{host}}/v3/api-docs
+
+### T01 排他/并行/包容网关
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t01-gateways",
+  "variables": {
+    "route": "a",
+    "note": "t01"
+  }
+}
+
+### T02 事件网关：先启动，再向消息捕获执行投递
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t02-event-gateway",
+  "variables": {}
+}
+
+### 查消息订阅（启动 t02 后从中取 executionId 再投递消息）
+GET {{host}}/api/tour/process/message-subscriptions
+
+### T03 定时：10s 中间定时 + 2 分钟边界中断 + 每分钟催办
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t03-timer",
+  "variables": {
+    "note": "wait"
+  }
+}
+
+### T04 信号：抛信号→事件子流程捕获→仍需完成人工任务
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t04-signal",
+  "variables": {}
+}
+
+### T05 错误+补偿（triggerError=true 走错误边界）
+POST {{host}}/api/tour/process/t05/start-with-error
+
+### T06 升级事件（非中断，经理任务出现）
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t06-escalation",
+  "variables": {}
+}
+
+### T07 多实例（并行基数/顺序集合/用户任务会签）
+POST {{host}}/api/tour/process/t07/start-multi
+Content-Type: application/json
+
+{
+  "members": [
+    "zhang",
+    "li",
+    "wang"
+  ],
+  "loopCardinality": 3
+}
+
+### T08 嵌入子流程+事件子流程+调用活动
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t08-subprocess",
+  "variables": {
+    "note": "call-me"
+  }
+}
+
+### T09 异步延续（看 /api/tour/admin/jobs）
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t09-async",
+  "variables": {}
+}
+
+### T10 Groovy 脚本任务
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t10-script",
+  "variables": {
+    "note": "hello camunda"
+  }
+}
+
+### T10 DMN 金额分层（决策表独立评估）
+POST {{host}}/api/tour/process/t10/evaluate-dmn
+Content-Type: application/json
+
+{
+  "amount": 8000000
+}
+
+### T11 用户任务+嵌入表单：启动后查任务/表单
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t11-usertask",
+  "variables": {}
+}
+
+### 按办理人查待办任务（assignee=zhang）
+GET {{host}}/api/tour/task?assignee=zhang
+
+### 完成任务并带表单值
+POST {{host}}/api/tour/task/REPLACE_WITH_TASK_ID/submit-form
+Content-Type: application/json
+
+{
+  "approvedDays": 3,
+  "comment": "同意"
+}
+
+### T12 监听器三类 + 审计读取
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t12-listeners",
+  "variables": {}
+}
+
+### 查看审计日志（n=30）
+GET {{host}}/api/tour/admin/audit?n=30
+
+### T14 历史（full 级）
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t14-history",
+  "variables": {
+    "note": "hist"
+  }
+}
+
+### 按 key 查历史实例（t14-history）
+GET {{host}}/api/tour/admin/history/instances?key=t14-history
+
+### 按名称查历史实例（T14 历史级别full样本）
+GET {{host}}/api/tour/admin/history/native?name=T14%20%E5%8E%86%E5%8F%B2%E7%BA%A7%E5%88%ABfull%E6%A0%B7%E6%9C%AC
+
+### T15 失败重试：首跳失败→R2/PT30S 重试
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t15-job-retry",
+  "variables": {}
+}
+
+### 列出作业（看 t15 失败重试作业）
+GET {{host}}/api/tour/admin/jobs
+
+### T16 流程实例迁移 v1→v2：先启动，停在 existingTask
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t16-migration",
+  "variables": {}
+}
+
+### 迁移流程实例到目标版本（把 REPLACE 换成实例 id）
+POST {{host}}/api/tour/admin/migrate
+Content-Type: application/json
+
+{
+  "processInstanceId": "REPLACE",
+  "fromVersion": 1,
+  "toVersion": 2
+}
+
+### T17 外部任务：内嵌 worker 自动消费；也可手动 fetch/报故障
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "t17-external-task",
+  "variables": {}
+}
+
+### 拉取外部任务（fail=true 会记失败）
+POST {{host}}/api/tour/ext-task/fetch
+Content-Type: application/json
+
+{
+  "workerId": "manual-1",
+  "fail": true
+}
+
+### 查本次拉取失败的外部任务
+GET {{host}}/api/tour/ext-task/failed
+
+### 查引擎中的外部任务列表
+GET {{host}}/api/tour/admin/external-tasks
+
+### T19 CMMN 迷你案例
+POST {{host}}/api/tour/case/create
+Content-Type: application/json
+
+{
+  "amount": 2000000
+}
+
+### 按案例实例查执行项（把 REPLACE 换成 caseInstanceId）
+GET {{host}}/api/tour/case/executions?caseInstanceId=REPLACE
+
+### 多租户：部署到 SUB-A 并按租户启动
+POST {{host}}/api/tour/admin/deploy-tenant
+Content-Type: application/json
+
+{
+  "tenantId": "SUB-A"
+}
+
+### 按租户 SUB-A 启动 tenant-demo
+POST {{host}}/api/tour/process/start
+Content-Type: application/json
+
+{
+  "key": "tenant-demo",
+  "tenantId": "SUB-A",
+  "variables": {}
+}
+
+### 身份/授权（Camunda 独门细粒度）
+POST {{host}}/api/tour/admin/users
+Content-Type: application/json
+
+{
+  "id": "auditor01",
+  "firstName": "审计员"
+}
+
+### 给用户 auditor01 授予资源权限
+POST {{host}}/api/tour/admin/authorizations
+Content-Type: application/json
+
+{
+  "userId": "auditor01",
+  "resourceId": "*"
+}
+
+### 查授权列表
+GET {{host}}/api/tour/admin/authorizations
+
+### 挂起/激活、定义挂起
+GET {{host}}/api/tour/admin/definitions?latestOnly=true
+
+# 删除 / 清理（整链跑完后再执行，不要插在中间跑）
+# 物理删除会清掉业务单据和流程历史，撤回接口只改状态、不删行。
+# 下面两条立项删除已包含对应流程实例；通用实例删除接口另见注释示例。
+
+### 删除本立项单据（含流程历史、资源包、人员预算、预算变更、本单工时）
+DELETE {{host}}/api/biz/initiation/{{initiationId}}
+
+### 删除驳回演示立项单据
+DELETE {{host}}/api/biz/initiation/{{rejInitiationId}}
+
+### 删除异常处置案例（先终止再删历史）
+DELETE {{host}}/api/biz/anomaly/case/{{caseId}}
+
+# 删除 tour CMMN 案例实例（把 REPLACE_CASE_ID 换成该实例 id 后去掉行首 # 再跑）
+# DELETE {{host}}/api/tour/case/REPLACE_CASE_ID
+
+# 通用：删除指定流程实例（默认同时删除历史，也可用于工时流等）
+# DELETE {{host}}/api/tour/process/instances/{{piId}}?deleteHistory=true&reason=demo-cleanup
+
+# 通用：仅终止运行实例、保留历史
+# DELETE {{host}}/api/tour/process/instances/{{piId}}?deleteHistory=false&reason=demo-cleanup

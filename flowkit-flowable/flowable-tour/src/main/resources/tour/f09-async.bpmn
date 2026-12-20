@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="f09-async" name="F09 异步延续+排他性(对照 t09)" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:serviceTask id="sync" name="同步步骤" flowable:delegateExpression="${echoDelegate}"/>
+    <bpmn:serviceTask id="asyncExcl" name="async=true exclusive=true" flowable:delegateExpression="${echoDelegate}" flowable:async="true" flowable:exclusive="true"/>
+    <bpmn:serviceTask id="asyncA" name="async exclusive=false A" flowable:delegateExpression="${echoDelegate}" flowable:async="true" flowable:exclusive="false"/>
+    <bpmn:serviceTask id="asyncB" name="async exclusive=false B" flowable:delegateExpression="${echoDelegate}" flowable:async="true" flowable:exclusive="false"/>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="sync"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="sync" targetRef="asyncExcl"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="asyncExcl" targetRef="asyncA"/>
+    <bpmn:sequenceFlow id="f4" sourceRef="asyncExcl" targetRef="asyncB"/>
+    <bpmn:sequenceFlow id="f5" sourceRef="asyncA" targetRef="e1"/>
+    <bpmn:sequenceFlow id="f6" sourceRef="asyncB" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>

@@ -1,0 +1,5 @@
+# pnpm 11+：依赖 postinstall 需显式批准，否则 ERR_PNPM_IGNORED_BUILDS
+allowBuilds:
+  '@openuidev/lang-core': false
+  esbuild: true
+  vue-demi: true

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:escalation id="esc1" name="esc-risk-high"/>
+  <bpmn:process id="f06-escalation" name="F06 升级事件(非中断)" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:subProcess id="work" name="常规办理">
+      <bpmn:startEvent id="wStart"/>
+      <bpmn:serviceTask id="check" name="发现高风险" flowable:delegateExpression="${echoDelegate}"/>
+      <bpmn:intermediateThrowEvent id="throwEsc" name="抛出升级"><bpmn:escalationEventDefinition escalationRef="esc1"/></bpmn:intermediateThrowEvent>
+      <bpmn:serviceTask id="after" name="继续常规办理" flowable:delegateExpression="${echoDelegate}"/>
+      <bpmn:endEvent id="wEnd"/>
+      <bpmn:sequenceFlow id="e1" sourceRef="wStart" targetRef="check"/>
+      <bpmn:sequenceFlow id="e2" sourceRef="check" targetRef="throwEsc"/>
+      <bpmn:sequenceFlow id="e3" sourceRef="throwEsc" targetRef="after"/>
+      <bpmn:sequenceFlow id="e4" sourceRef="after" targetRef="wEnd"/>
+    </bpmn:subProcess>
+    <bpmn:boundaryEvent id="escCatch" cancelActivity="false" attachedToRef="work">
+      <bpmn:escalationEventDefinition escalationRef="esc1"/>
+    </bpmn:boundaryEvent>
+    <bpmn:userTask id="managerEsc" name="经理介入(升级处理)" flowable:assignee="wang"/>
+    <bpmn:endEvent id="eMain"/>
+    <bpmn:endEvent id="eEsc"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="work"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="work" targetRef="eMain"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="escCatch" targetRef="managerEsc"/>
+    <bpmn:sequenceFlow id="f4" sourceRef="managerEsc" targetRef="eEsc"/>
+  </bpmn:process>
+</bpmn:definitions>

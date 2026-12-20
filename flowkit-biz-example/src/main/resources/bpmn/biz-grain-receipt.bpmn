@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://axuu.cn/flowkit/example">
+  <process id="biz_grain_receipt" name="粮食入库审批" isExecutable="true">
+    <startEvent id="start" name="车辆登记"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="inspect_confirm"/>
+    <userTask id="inspect_confirm" name="扦样质检确认" flowable:candidateGroups="registrar"/>
+    <sequenceFlow id="f2" sourceRef="inspect_confirm" targetRef="warehouse_confirm"/>
+    <userTask id="warehouse_confirm" name="库管入仓复核" flowable:assignee="keeper"/>
+    <sequenceFlow id="f3" sourceRef="warehouse_confirm" targetRef="end"/>
+    <endEvent id="end" name="入库归档"/>
+  </process>
+</definitions>

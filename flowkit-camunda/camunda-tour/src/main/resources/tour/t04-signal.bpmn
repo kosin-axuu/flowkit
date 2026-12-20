@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:signal id="sigApproved" name="sig-project-approved"/>
+  <bpmn:process id="t04-signal" camunda:historyTimeToLive="P365D" name="T04 信号抛出与捕获" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:intermediateThrowEvent id="throwSig" name="广播信号"><bpmn:signalEventDefinition signalRef="sigApproved"/></bpmn:intermediateThrowEvent>
+    <bpmn:userTask id="waitUser" name="信号后继续(审批人可见)" camunda:assignee="li"/>
+    <bpmn:endEvent id="e1"/>
+    <bpmn:subProcess id="eventSub" name="事件子流程-信号捕获" triggeredByEvent="true">
+      <bpmn:startEvent id="esStart"><bpmn:signalEventDefinition signalRef="sigApproved"/></bpmn:startEvent>
+      <bpmn:serviceTask id="caught" name="信号已捕获" camunda:delegateExpression="${echoDelegate}"/>
+      <bpmn:endEvent id="esEnd"/>
+      <bpmn:sequenceFlow id="x1" sourceRef="esStart" targetRef="caught"/>
+      <bpmn:sequenceFlow id="x2" sourceRef="caught" targetRef="esEnd"/>
+    </bpmn:subProcess>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="throwSig"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="throwSig" targetRef="waitUser"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="waitUser" targetRef="e1"/>
+  </bpmn:process>
+</bpmn:definitions>

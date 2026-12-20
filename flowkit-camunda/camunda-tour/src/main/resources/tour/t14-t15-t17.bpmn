@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:process id="t14-history" camunda:historyTimeToLive="P365D" name="T14 历史级别full样本" isExecutable="true">
+    <bpmn:startEvent id="s1"/>
+    <bpmn:serviceTask id="pre" name="写变量" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:userTask id="act" name="人工动作" camunda:assignee="zhang"/>
+    <bpmn:exclusiveGateway id="x" default="fEnd"/>
+    <bpmn:serviceTask id="extra" name="驳回补充" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="eEnd"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="s1" targetRef="pre"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="pre" targetRef="act"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="act" targetRef="x"/>
+    <bpmn:sequenceFlow id="fReject" sourceRef="x" targetRef="extra"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${outcome == 'reject'}</bpmn:conditionExpression></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="extra" targetRef="act"/>
+    <bpmn:sequenceFlow id="fEnd" sourceRef="x" targetRef="eEnd"/>
+  </bpmn:process>
+  <bpmn:process id="t15-job-retry" camunda:historyTimeToLive="P365D" name="T15 失败重试退避" isExecutable="true">
+    <bpmn:startEvent id="jobretry-s1"/>
+    <bpmn:serviceTask id="jobretry-flaky" name="首跳必败,failOnce" camunda:delegateExpression="${failOnceDelegate}" camunda:async="true">
+      <bpmn:extensionElements>
+        <camunda:failedJobRetryTimeCycle>R2/PT30S</camunda:failedJobRetryTimeCycle>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="jobretry-e1"/>
+    <bpmn:sequenceFlow id="jobretry-f1" sourceRef="jobretry-s1" targetRef="jobretry-flaky"/>
+    <bpmn:sequenceFlow id="jobretry-f2" sourceRef="jobretry-flaky" targetRef="jobretry-e1"/>
+  </bpmn:process>
+  <bpmn:process id="t17-external-task" camunda:historyTimeToLive="P365D" name="T17 外部任务" isExecutable="true">
+    <bpmn:startEvent id="externaltask-s1"/>
+    <bpmn:serviceTask id="externaltask-ext" name="外部任务 topic=audit-report" camunda:type="external" camunda:topic="audit-report">
+      <bpmn:extensionElements>
+        <camunda:taskPriority>50</camunda:taskPriority>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="externaltask-e1"/>
+    <bpmn:sequenceFlow id="externaltask-f1" sourceRef="externaltask-s1" targetRef="externaltask-ext"/>
+    <bpmn:sequenceFlow id="externaltask-f2" sourceRef="externaltask-ext" targetRef="externaltask-e1"/>
+  </bpmn:process>
+</bpmn:definitions>
+
