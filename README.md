@@ -1,6 +1,6 @@
 # flowkit
 
-> 面向 Java 开发者的双引擎 BPM 平台与开放接入实践仓库：集成两套**完全隔离、可任选其一独立部署**的流程引擎（**Camunda 7.24 CE** / **Flowable 7.1**）、零引擎依赖的 Java 17 开放接入 SDK（**axuu-flowkit-open-client**）、统一运行时流程管理平台（**axuu-flowkit-admin** + **axuu-flowkit-admin-ui**）以及独立业务接入范例（**axuu-flowkit-biz-example**）。
+> 面向 Java 开发者的双引擎 BPM 平台与开放接入实践仓库：集成两套**完全隔离、可任选其一独立部署**的流程引擎（**Camunda 7.24 CE** / **Flowable 7.1**）、零引擎依赖且兼容 JDK 8+ 的开放接入 SDK（**axuu-flowkit-open-client**）、统一运行时流程管理平台（**axuu-flowkit-admin** + **axuu-flowkit-admin-ui**）以及独立业务接入范例（**axuu-flowkit-biz-example**）。
 
 ![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.12-6DB33F?logo=springboot&logoColor=white)
@@ -80,7 +80,7 @@ flowkit/
 ├── axuu-flowkit-flowable/                         # 独立 Flowable 引擎服务 :8082（5 个子模块）
 ├── axuu-flowkit-admin/                            # 运行时流程管理平台后端 :8083
 ├── axuu-flowkit-admin-ui/                         # Vue 3 管理台前端 :5173
-├── axuu-flowkit-open-client/                      # 零依赖开放接口 Java 17 SDK
+├── axuu-flowkit-open-client/                      # 零依赖开放接口 Java SDK（兼容 JDK 8+）
 └── axuu-flowkit-biz-example/                      # 独立业务案例仓 :8084（leave / initiation / grain）
 ```
 
@@ -92,7 +92,7 @@ flowkit/
 | `axuu-flowkit-flowable` | `:8082`（Spring Boot） | 与 Camunda 二选一 | 独立的 Flowable 7.1 流程引擎服务（含开放接入、桥接与可选巡展） |
 | `axuu-flowkit-admin` | `:8083`（Spring Boot） | 需管理台时必选 | 零引擎 JAR 依赖的运行时流程管理后端，经 HTTP 编排引擎 |
 | `axuu-flowkit-admin-ui` | `:5173` 或内置 `:8083` | 需管理台时必选 | Vue 3 + `bpmn-js` 可视化流程设计器、工作台与运维管理界面 |
-| `axuu-flowkit-open-client` | Java 17 SDK（JAR） | 外部 Java 系统按需引入 | 零引擎、零 Spring 依赖的开放接口客户端，直连任意单引擎 `/api/open/**` |
+| `axuu-flowkit-open-client` | Java SDK（JDK 8+） | 外部 Java 系统按需引入 | 零引擎、零 Spring 依赖的开放接口客户端，直连任意单引擎 `/api/open/**` |
 | `axuu-flowkit-biz-example` | `:8084`（Spring Boot） | 否（参考示例） | 外部业务接入范例（请假 / 立项审批 / 粮食轮转），演示两种无侵入集成方式 |
 
 ---
@@ -130,13 +130,13 @@ flowkit/
 - **完整业务台与管理后台**：驾驶舱、工作台（发起/待办/已办/我发起/抄送/实例运维/消息中心）、流程设计（分类/模型/定义/表单/适配器/用户组）、流程分析 BI、系统管理（用户/部门/岗位/角色/菜单/操作日志/开放接入含「接入授权」与「租户管理」双 Tab / 调用审计）。
 - **灵活部署**：开发期经 Vite 代理直连 `:8083`；生产支持 Nginx 前后端分离托管，或将 `dist/` 拷入 `axuu-flowkit-admin/src/main/resources/static/` 单进程一体化运行。
 
-#### 4）`axuu-flowkit-open-client`（零依赖开放接入 Java 17 SDK）
+#### 4）`axuu-flowkit-open-client`（零依赖开放接入 Java SDK，兼容 JDK 8+）
 
-Maven 坐标 `cn.axuu.flowkit:axuu-flowkit-open-client:1.0.0`，仅依赖 `jackson-databind` 与 JDK 17 内置 `HttpClient`（详见 [`axuu-flowkit-open-client/README.md`](./axuu-flowkit-open-client/README.md)）：
+Maven 坐标 `cn.axuu.flowkit:axuu-flowkit-open-client:1.0.0`，编译目标为标准 **JDK 8 字节码（class version 52）**，仅依赖 `jackson-databind` 与 JDK 原生 `HttpURLConnection`，可直接在 JDK 8 / 11 / 17 / 21 业务系统中引入（详见 [`axuu-flowkit-open-client/README.md`](./axuu-flowkit-open-client/README.md)）：
 
-- `FlowkitOpenClient`：面向业务系统的线程安全客户端，封装免登录接入申请与全套实例/任务运行 API，支持 `withAuth(...)` 按租户/业务线复用连接池动态切换授权码，一套代码无感切换 Camunda 或 Flowable。
+- `FlowkitOpenClient`：面向业务系统的线程安全客户端，封装免登录接入申请与全套实例/任务运行 API，支持 `withAuth(...)` 按租户/业务线动态切换授权码，一套代码无感切换 Camunda 或 Flowable。
 - `FlowkitOpenAdminClient`：面向运维脚本或无管理台场景的 HMAC-SHA256 客户端，覆盖 `/api/open/admin/**` 全部管理动作及带 `tenantId` 的原生 BPMN 部署。
-- `OpenModels` / `OpenScopes` / `FlowkitOpenException`：强类型 Java `record` 请求/响应模型、13 项 Scope 常量与统一异常封装。
+- `OpenModels` / `OpenScopes` / `FlowkitOpenException`：兼容 JDK 8+ 的强类型不可变请求/响应 DTO（同时提供 `getXxx()` 与 record 风格同名访问方法）、13 项 Scope 常量与统一异常封装。
 
 #### 5）`axuu-flowkit-biz-example`（独立业务接入案例仓，`:8084`）
 
@@ -199,7 +199,7 @@ Maven 坐标 `cn.axuu.flowkit:axuu-flowkit-open-client:1.0.0`，仅依赖 `jacks
 
 | 类别 | 组件 | 版本 | 说明 |
 |---|---|---|---|
-| 构建 | JDK / Gradle | 17 / 8.10.2 | Gradle Groovy DSL + Version Catalog + foojay toolchain |
+| 构建 | JDK / Gradle | 17（SDK 兼容 8+） / 8.10.2 | 服务端需 JDK 17，`axuu-flowkit-open-client` 交叉编译为 JDK 8 字节码；Gradle Groovy DSL + Version Catalog |
 | 后端底座 | Spring Boot | 3.2.12 | Spring MVC / Security / JDBC / Validation |
 | 流程引擎 | Camunda BPM | 7.24.0 CE | **社区版已 EOL**，选型与替代路线见 [ADR-0002](./docs/adr/0002-adopt-camunda-7-24-despite-ce-eol.md) |
 | 流程引擎 | Flowable | 7.1.0 | 聚合 Process / CMMN / DMN / IDM / EventRegistry（不含 FormEngine） |

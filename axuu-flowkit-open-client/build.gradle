@@ -3,10 +3,15 @@ plugins {
     id 'maven-publish'
 }
 
-// 零引擎依赖、零 Spring 依赖、零 admin 依赖的开放接口 Java SDK。
-// 仅依赖 jackson-databind + JDK 17 内置 java.net.http.HttpClient，同时兼容 Camunda / Flowable 单引擎直调。
+// 零引擎依赖、零 Spring 依赖、零 admin 依赖的开放接口 Java SDK（兼容 JDK 8+）。
+// 仅依赖 jackson-databind + JDK 原生 HttpURLConnection，同时兼容 Camunda / Flowable 单引擎直调。
 java {
     withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    // 使用本机 JDK 17 工具链交叉编译为标准 JDK 8 字节码与 API 约束（class version 52）
+    options.release = 8
 }
 
 dependencies {

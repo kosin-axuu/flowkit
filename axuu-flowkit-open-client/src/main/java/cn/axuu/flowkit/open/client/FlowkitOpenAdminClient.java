@@ -7,28 +7,28 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 /**
- * FlowKit 开放接入管理接口客户端（HMAC-SHA256 验签，直调 {@code /api/open/admin/**}）。
+ * FlowKit 开放接入管理接口客户端（HMAC-SHA256 验签，兼容 JDK 8+，直调 {@code /api/open/admin/**}）。
  * <p>
  * 适用于单引擎运维脚本或无 {@code axuu-flowkit-admin} 部署场景；共享密钥取引擎端
  * {@code flowkit.open.admin-secret}（或 {@code flowkit.bridge.hook-secret}）。
  */
 public class FlowkitOpenAdminClient {
-    private static final TypeReference<List<String>> STR_LIST = new TypeReference<>() {
+    private static final TypeReference<List<String>> STR_LIST = new TypeReference<List<String>>() {
     };
 
     private final String baseUrl;
     private final String secret;
+    private final Duration connectTimeout;
     private final Duration readTimeout;
-    private final HttpClient http;
     private final ObjectMapper json;
 
     public FlowkitOpenAdminClient(String baseUrl, String secret) {
@@ -39,8 +39,8 @@ public class FlowkitOpenAdminClient {
                                   Duration readTimeout, ObjectMapper objectMapper) {
         this.baseUrl = FlowkitOpenClient.trimSlash(Objects.requireNonNull(baseUrl, "baseUrl 不能为空"));
         this.secret = Objects.requireNonNull(secret, "secret 不能为空");
-        this.readTimeout = readTimeout;
-        this.http = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
+        this.connectTimeout = connectTimeout != null ? connectTimeout : Duration.ofSeconds(5);
+        this.readTimeout = readTimeout != null ? readTimeout : Duration.ofSeconds(15);
         this.json = objectMapper != null ? objectMapper : new ObjectMapper();
     }
 
@@ -49,14 +49,14 @@ public class FlowkitOpenAdminClient {
     }
 
     public JsonNode saveBinding(String processKey, String remark) {
-        Map<String, Object> b = new LinkedHashMap<>();
+        Map<String, Object> b = new LinkedHashMap<String, Object>();
         b.put("processKey", processKey);
         if (remark != null) b.put("remark", remark);
         return call("PUT", "/api/open/admin/binding", null, b);
     }
 
     public JsonNode listApplies(int page, int size, String status, String systemCode, String env, String tenantId) {
-        Map<String, Object> q = new LinkedHashMap<>();
+        Map<String, Object> q = new LinkedHashMap<String, Object>();
         q.put("page", page);
         q.put("size", size);
         q.put("status", status);
@@ -79,7 +79,7 @@ public class FlowkitOpenAdminClient {
     }
 
     public JsonNode listAudits(int page, int size, String systemCode, String action) {
-        Map<String, Object> q = new LinkedHashMap<>();
+        Map<String, Object> q = new LinkedHashMap<String, Object>();
         q.put("page", page);
         q.put("size", size);
         q.put("systemCode", systemCode);
@@ -88,7 +88,7 @@ public class FlowkitOpenAdminClient {
     }
 
     public JsonNode listInstances(int page, int size, String systemCode, String env, String tenantId, String status, String businessKey) {
-        Map<String, Object> q = new LinkedHashMap<>();
+        Map<String, Object> q = new LinkedHashMap<String, Object>();
         q.put("page", page);
         q.put("size", size);
         q.put("systemCode", systemCode);
@@ -104,20 +104,20 @@ public class FlowkitOpenAdminClient {
     }
 
     public void cancelInstance(String processInstanceId, String reason) {
-        Map<String, Object> b = reason == null ? null : Map.of("reason", reason);
+        Map<String, Object> b = reason == null ? null : Collections.<String, Object>singletonMap("reason", reason);
         call("POST", "/api/open/admin/instances/" + FlowkitOpenClient.enc(processInstanceId) + "/cancel", null, b);
     }
 
     public List<String> listScopes() {
         JsonNode d = call("GET", "/api/open/admin/scopes", null, null);
-        return d == null || d.isNull() ? List.of() : json.convertValue(d, STR_LIST);
+        return d == null || d.isNull() ? Collections.<String>emptyList() : json.convertValue(d, STR_LIST);
     }
 
     /**
      * 使用引擎原生 Java API 部署 BPMN XML（支持可选 {@code tenantId}）。
      */
     public DeployResult deploy(String name, String tenantId, String resourceName, String xml) {
-        Map<String, Object> b = new LinkedHashMap<>();
+        Map<String, Object> b = new LinkedHashMap<String, Object>();
         b.put("name", name);
         b.put("tenantId", tenantId);
         b.put("resourceName", resourceName);
@@ -133,13 +133,15 @@ public class FlowkitOpenAdminClient {
         if (query != null) {
             boolean first = true;
             for (Map.Entry<String, Object> e : query.entrySet()) {
-                if (e.getValue() == null || String.valueOf(e.getValue()).isBlank()) continue;
+                if (e.getValue() == null || FlowkitOpenClient.isBlank(String.valueOf(e.getValue()))) continue;
                 url.append(first ? '?' : '&').append(e.getKey()).append('=').append(FlowkitOpenClient.enc(String.valueOf(e.getValue())));
                 first = false;
             }
         }
-        return FlowkitOpenClient.send(http, json, url.toString(), method, readTimeout, body,
-                Map.of("X-FK-Timestamp", ts, "X-FK-Signature", sig));
+        Map<String, String> headers = new LinkedHashMap<String, String>();
+        headers.put("X-FK-Timestamp", ts);
+        headers.put("X-FK-Signature", sig);
+        return FlowkitOpenClient.send(json, url.toString(), method, connectTimeout, readTimeout, body, headers);
     }
 
     private String hmac(String payload) {

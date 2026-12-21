@@ -5,20 +5,24 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.net.URI;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.UnsupportedEncodingException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 /**
- * FlowKit 开放接口 Java 客户端（零引擎依赖、零 Spring 依赖、线程安全）。
+ * FlowKit 开放接口 Java 客户端（零引擎依赖、零 Spring 依赖、兼容 JDK 8+、线程安全）。
  * <p>
  * 面向 Camunda / Flowable 任一单引擎实例的 {@code /api/open/**}：
  * <ul>
@@ -27,29 +31,29 @@ import java.util.Objects;
  * </ul>
  */
 public class FlowkitOpenClient {
-    private static final TypeReference<List<InstanceInfo>> INST_LIST = new TypeReference<>() {
+    private static final TypeReference<List<InstanceInfo>> INST_LIST = new TypeReference<List<InstanceInfo>>() {
     };
-    private static final TypeReference<List<ReturnableNode>> NODE_LIST = new TypeReference<>() {
+    private static final TypeReference<List<ReturnableNode>> NODE_LIST = new TypeReference<List<ReturnableNode>>() {
     };
-    private static final TypeReference<List<Map<String, Object>>> MAP_LIST = new TypeReference<>() {
+    private static final TypeReference<List<Map<String, Object>>> MAP_LIST = new TypeReference<List<Map<String, Object>>>() {
     };
-    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<Map<String, Object>>() {
     };
 
     private final String baseUrl;
     private final String authCode;
     private final String client;
+    private final Duration connectTimeout;
     private final Duration readTimeout;
-    private final HttpClient http;
     private final ObjectMapper json;
 
-    private FlowkitOpenClient(String baseUrl, String authCode, String client, Duration readTimeout,
-                              HttpClient http, ObjectMapper json) {
+    private FlowkitOpenClient(String baseUrl, String authCode, String client,
+                              Duration connectTimeout, Duration readTimeout, ObjectMapper json) {
         this.baseUrl = trimSlash(Objects.requireNonNull(baseUrl, "baseUrl 不能为空"));
         this.authCode = authCode == null ? "" : authCode.trim();
-        this.client = (client == null || client.isBlank()) ? OpenScopes.CLIENT_SERVER : client.trim();
-        this.readTimeout = readTimeout;
-        this.http = http;
+        this.client = isBlank(client) ? OpenScopes.CLIENT_SERVER : client.trim();
+        this.connectTimeout = connectTimeout != null ? connectTimeout : Duration.ofSeconds(5);
+        this.readTimeout = readTimeout != null ? readTimeout : Duration.ofSeconds(15);
         this.json = json;
     }
 
@@ -58,11 +62,11 @@ public class FlowkitOpenClient {
     }
 
     /**
-     * 复用底层 {@link HttpClient} 与 {@link ObjectMapper}，切换授权码或调用端。
+     * 复用底层配置与 {@link ObjectMapper}，切换授权码或调用端。
      */
     public FlowkitOpenClient withAuth(String authCode, String client) {
         return new FlowkitOpenClient(this.baseUrl, authCode, client == null ? this.client : client,
-                this.readTimeout, this.http, this.json);
+                this.connectTimeout, this.readTimeout, this.json);
     }
 
     // ================= 接入申请（免鉴权） =================
@@ -129,8 +133,10 @@ public class FlowkitOpenClient {
      * 写入/覆盖在途实例变量（所需权限：{@code instance:variable}）。
      */
     public Map<String, Object> setVariables(String operator, String processInstanceId, Map<String, Object> variables) {
+        Map<String, Object> body = Collections.<String, Object>singletonMap(
+                "variables", variables == null ? Collections.<String, Object>emptyMap() : variables);
         return convert(call("PUT", "/api/open/instances/" + enc(processInstanceId) + "/variables",
-                operator, null, Map.of("variables", variables == null ? Map.of() : variables)), MAP_TYPE);
+                operator, null, body), MAP_TYPE);
     }
 
     /**
@@ -154,7 +160,7 @@ public class FlowkitOpenClient {
      * 查询当前操作人待办任务（所需权限：{@code task:query}；{@code businessKey} 可空）。
      */
     public List<Map<String, Object>> todoTasks(String operator, String businessKey) {
-        String q = (businessKey == null || businessKey.isBlank()) ? "" : "?businessKey=" + enc(businessKey);
+        String q = isBlank(businessKey) ? "" : "?businessKey=" + enc(businessKey);
         return convert(call("GET", "/api/open/tasks/todo" + q, operator, null, null), MAP_LIST);
     }
 
@@ -162,7 +168,7 @@ public class FlowkitOpenClient {
      * 查询当前操作人已办任务（所需权限：{@code task:query}；{@code businessKey} 可空）。
      */
     public List<Map<String, Object>> doneTasks(String operator, String businessKey) {
-        String q = (businessKey == null || businessKey.isBlank()) ? "" : "?businessKey=" + enc(businessKey);
+        String q = isBlank(businessKey) ? "" : "?businessKey=" + enc(businessKey);
         return convert(call("GET", "/api/open/tasks/done" + q, operator, null, null), MAP_LIST);
     }
 
@@ -212,14 +218,16 @@ public class FlowkitOpenClient {
      * 转办任务（所需权限：{@code task:transfer}）。
      */
     public void transferTask(String operator, String taskId, String toUser) {
-        call("POST", "/api/open/tasks/" + enc(taskId) + "/transfer", operator, null, Map.of("to", toUser));
+        call("POST", "/api/open/tasks/" + enc(taskId) + "/transfer", operator, null,
+                Collections.singletonMap("to", toUser));
     }
 
     /**
      * 委派任务（所需权限：{@code task:delegate}）。
      */
     public void delegateTask(String operator, String taskId, String toUser) {
-        call("POST", "/api/open/tasks/" + enc(taskId) + "/delegate", operator, null, Map.of("to", toUser));
+        call("POST", "/api/open/tasks/" + enc(taskId) + "/delegate", operator, null,
+                Collections.singletonMap("to", toUser));
     }
 
     /**
@@ -258,41 +266,58 @@ public class FlowkitOpenClient {
         return convert(call("GET", "/api/open/tasks/" + enc(taskId) + "/signs", operator, null, null), MAP_LIST);
     }
 
-    // ================= 底层 HTTP =================
+    // ================= 底层 HTTP（JDK 8 原生 HttpURLConnection） =================
 
     private JsonNode callPublic(String method, String path, Object body) {
-        return send(http, json, baseUrl + path, method, readTimeout, body, Map.of());
+        return send(json, baseUrl + path, method, connectTimeout, readTimeout, body, Collections.<String, String>emptyMap());
     }
 
     private JsonNode call(String method, String path, String operator, String idemKey, Object body) {
-        if (authCode.isBlank()) throw new FlowkitOpenException(0, "未配置 authCode（X-FK-App）");
-        if (operator == null || operator.isBlank())
-            throw new FlowkitOpenException(0, "operator（X-FK-Operator）不能为空");
-        Map<String, String> headers = new java.util.LinkedHashMap<>();
+        if (isBlank(authCode)) throw new FlowkitOpenException(0, "未配置 authCode（X-FK-App）");
+        if (isBlank(operator)) throw new FlowkitOpenException(0, "operator（X-FK-Operator）不能为空");
+        Map<String, String> headers = new LinkedHashMap<String, String>();
         headers.put("X-FK-App", authCode);
         headers.put("X-FK-Client", client);
         headers.put("X-FK-Operator", operator.trim());
-        if (idemKey != null && !idemKey.isBlank()) headers.put("Idempotency-Key", idemKey.trim());
-        return send(http, json, baseUrl + path, method, readTimeout, body, headers);
+        if (!isBlank(idemKey)) headers.put("Idempotency-Key", idemKey.trim());
+        return send(json, baseUrl + path, method, connectTimeout, readTimeout, body, headers);
     }
 
-    static JsonNode send(HttpClient http, ObjectMapper json, String url, String method,
-                         Duration readTimeout, Object body, Map<String, String> headers) {
+    static JsonNode send(ObjectMapper json, String url, String method,
+                         Duration connectTimeout, Duration readTimeout,
+                         Object body, Map<String, String> headers) {
         try {
-            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(readTimeout)
-                    .header("Accept", "application/json");
-            headers.forEach(b::header);
-            if (body != null) {
-                b.header("Content-Type", "application/json; charset=UTF-8");
-                b.method(method, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body), StandardCharsets.UTF_8));
-            } else {
-                b.method(method, HttpRequest.BodyPublishers.noBody());
+            HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setRequestMethod(method);
+            conn.setConnectTimeout(toTimeoutMs(connectTimeout, 5000));
+            conn.setReadTimeout(toTimeoutMs(readTimeout, 15000));
+            conn.setUseCaches(false);
+            conn.setRequestProperty("Accept", "application/json");
+            if (headers != null) {
+                for (Map.Entry<String, String> entry : headers.entrySet()) {
+                    conn.setRequestProperty(entry.getKey(), entry.getValue());
+                }
             }
-            HttpResponse<String> resp = http.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            int code = resp.statusCode();
-            String raw = resp.body();
-            JsonNode tree = (raw == null || raw.isBlank()) ? null : tryRead(json, raw);
+            if (body != null) {
+                byte[] payload = json.writeValueAsBytes(body);
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setDoOutput(true);
+                conn.setFixedLengthStreamingMode(payload.length);
+                try (OutputStream out = conn.getOutputStream()) {
+                    out.write(payload);
+                }
+            } else if ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method)) {
+                conn.setDoOutput(true);
+                conn.setFixedLengthStreamingMode(0);
+                try (OutputStream out = conn.getOutputStream()) {
+                    // 显式写入空体，确保服务端收到 Content-Length: 0
+                }
+            }
+
+            int code = conn.getResponseCode();
+            InputStream stream = (code >= 400) ? conn.getErrorStream() : conn.getInputStream();
+            String raw = readUtf8(stream);
+            JsonNode tree = isBlank(raw) ? null : tryRead(json, raw);
             if (code >= 400) {
                 String msg = (tree != null && tree.hasNonNull("error")) ? tree.get("error").asText() : ("HTTP " + code + ": " + raw);
                 throw new FlowkitOpenException(code, msg);
@@ -303,12 +328,28 @@ public class FlowkitOpenClient {
             return tree == null ? null : tree.get("data");
         } catch (FlowkitOpenException e) {
             throw e;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new FlowkitOpenException(0, "请求被中断: " + url, e);
         } catch (IOException e) {
             throw new FlowkitOpenException(0, "请求 FlowKit 失败(" + url + "): " + e.getMessage(), e);
         }
+    }
+
+    private static String readUtf8(InputStream in) throws IOException {
+        if (in == null) return "";
+        try (InputStream is = in; ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = is.read(buf)) != -1) {
+                baos.write(buf, 0, n);
+            }
+            return new String(baos.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static int toTimeoutMs(Duration d, int defaultMs) {
+        if (d == null) return defaultMs;
+        long ms = d.toMillis();
+        if (ms <= 0) return 0;
+        return ms > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) ms;
     }
 
     private static JsonNode tryRead(ObjectMapper json, String raw) {
@@ -327,8 +368,17 @@ public class FlowkitOpenClient {
         return (node == null || node.isNull()) ? null : json.convertValue(node, type);
     }
 
+    static boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
+    }
+
     static String enc(String s) {
-        return URLEncoder.encode(Objects.requireNonNull(s, "参数不能为空"), StandardCharsets.UTF_8);
+        Objects.requireNonNull(s, "参数不能为空");
+        try {
+            return URLEncoder.encode(s, StandardCharsets.UTF_8.name());
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException("UTF-8 编码不可用", e);
+        }
     }
 
     static String trimSlash(String s) {
@@ -385,9 +435,8 @@ public class FlowkitOpenClient {
         }
 
         public FlowkitOpenClient build() {
-            HttpClient hc = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
             ObjectMapper om = objectMapper != null ? objectMapper : new ObjectMapper();
-            return new FlowkitOpenClient(baseUrl, authCode, client, readTimeout, hc, om);
+            return new FlowkitOpenClient(baseUrl, authCode, client, connectTimeout, readTimeout, om);
         }
     }
 }
