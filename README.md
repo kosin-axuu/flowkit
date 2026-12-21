@@ -1,6 +1,6 @@
 # flowkit
 
-> 面向 Java 开发者的双引擎 BPM 平台与开放接入实践仓库：集成两套**完全隔离、可任选其一独立部署**的流程引擎（**Camunda 7.24 CE** / **Flowable 7.1**）、零引擎依赖的 Java 17 开放接入 SDK（**axuu-flowkit-open-client**）、统一运行时流程管理平台（**axuu-flowkit-admin** + Vue 3 管理台）以及独立业务接入范例（**axuu-flowkit-biz-example**）。
+> 面向 Java 开发者的双引擎 BPM 平台与开放接入实践仓库：集成两套**完全隔离、可任选其一独立部署**的流程引擎（**Camunda 7.24 CE** / **Flowable 7.1**）、零引擎依赖的 Java 17 开放接入 SDK（**axuu-flowkit-open-client**）、统一运行时流程管理平台（**axuu-flowkit-admin** + **axuu-flowkit-admin-ui**）以及独立业务接入范例（**axuu-flowkit-biz-example**）。
 
 ![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.12-6DB33F?logo=springboot&logoColor=white)
@@ -10,20 +10,20 @@
 ![MySQL](https://img.shields.io/badge/MySQL-8.x-4479A1?logo=mysql&logoColor=white)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)
 
-[架构总览](#1-架构总览) · [核心能力](#2-核心能力) · [技术栈](#3-技术栈与版本) · [快速开始](#4-快速开始) · [开放接入与 SDK](#5-开放接入与-java-sdk) · [技术巡展与官方 REST](#6-技术巡展官方-rest-与接口测试) · [文档导航](#8-文档导航)
+[架构总览与模块明细](#1-架构总览与模块功能明细) · [核心术语速查](#2-核心术语与概念速查) · [技术栈与版本](#3-技术栈与版本) · [快速开始](#4-快速开始) · [开放接入与 SDK](#5-开放接入与-java-sdk) · [技术巡展与官方 REST](#6-技术巡展引擎桥接与官方-rest) · [安全与部署须知](#7-安全与生产部署须知) · [文档导航](#8-文档导航)
 
 ---
 
 ## 核心定位
 
-- **双引擎零耦合，单引擎即可落地**：`axuu-flowkit-camunda`（`:8081`）与 `axuu-flowkit-flowable`（`:8082`）互不引用、互不调用（[ADR-0005](./docs/adr/0005-two-isolated-engine-apps-in-one-agg-repo.md)）；企业或业务线只需部署其中任意一套引擎即可完成全部流程运行与外部系统接入。
-- **单引擎原生开放接入 + 零依赖 SDK**：双引擎各自内置 `*-open` 模块，直调本引擎 Java API 提供完全对称的 `/api/open/**` 契约（路径与请求体均不含引擎标识），支持免登录接入申请/审批发码、可选 `tenantId` 隔离、全套实例与任务操作及办结回调，启动自动初始化 9 张 `open_*` 轻量表，可脱离管理端独立运行；外部 Java 应用可直接引入零引擎、零 Spring 依赖的 [`axuu-flowkit-open-client`](./axuu-flowkit-open-client/README.md)。
-- **运行时流程管理平台**：`axuu-flowkit-admin`（`:8083`）+ [`axuu-flowkit-admin-ui`](./axuu-flowkit-admin-ui/README.md) 提供在线 `bpmn-js` 建模、校验部署、版本管理、任务工作台、实例轨迹/变量/迁移/打印导出、流程 BI、RBAC 与正交数据权限、开放接入与租户管理，以及 **CUSTOM 远程表单适配器**（[ADR-0018](./docs/adr/0018-custom-form-remote-adapters.md)）。
-- **引擎能力对照与业务范例分离**：`*-tour` 覆盖 BPMN 2.0 / DMN / CMMN / 作业 / 历史 / 迁移 / 多租户等原生特性对照；具体业务域（请假、立项审批、粮食轮转）统一放在外部示例工程 [`axuu-flowkit-biz-example`](./axuu-flowkit-biz-example/README.md)，引擎与管理平台均不内嵌业务代码。
+- **双引擎零耦合，单引擎即可落地**：`axuu-flowkit-camunda`（`:8081`）与 `axuu-flowkit-flowable`（`:8082`）互不引用、互不调用（[ADR-0005](./docs/adr/0005-two-isolated-engine-apps-in-one-agg-repo.md)）；生产或业务落地只需部署其中任意一套引擎即可完成全部流程运行与外部接入。
+- **单引擎原生开放接入 + 零依赖 SDK**：两套引擎各自内置 `*-open` 模块，直调本引擎原生 Java API 暴露完全对称的 `/api/open/**` 契约，可脱离管理端独立运行；外部 Java 应用可直接引入零引擎、零 Spring 依赖的 [`axuu-flowkit-open-client`](./axuu-flowkit-open-client/README.md)。
+- **运行时流程管理平台**：`axuu-flowkit-admin`（`:8083`）+ [`axuu-flowkit-admin-ui`](./axuu-flowkit-admin-ui/README.md) 仅通过 HTTP 与引擎通信，提供在线建模部署、版本管理、任务工作台、实例运维、流程 BI、组织权限、开放接入与租户管理。
+- **纯引擎边界与业务范例分离**：引擎与管理平台均不内嵌业务代码；具体业务域（请假、立项审批、粮食轮转）统一放在外部示例工程 [`axuu-flowkit-biz-example`](./axuu-flowkit-biz-example/README.md) 中演示接入方式。
 
 ---
 
-## 1. 架构总览
+## 1. 架构总览与模块功能明细
 
 ```mermaid
 flowchart LR
@@ -43,7 +43,7 @@ flowchart LR
             FX[flowable-bridge] --> FA
         end
         subgraph AD[axuu-flowkit-admin :8083]
-            UI[admin-ui Vue 3] --> AM[管理平台 /api/admin/**]
+            UI[axuu-flowkit-admin-ui Vue 3] --> AM[管理平台 /api/admin/**]
         end
         SDK[axuu-flowkit-open-client SDK]
         EX[axuu-flowkit-biz-example :8084<br/>leave / initiation / grain]
@@ -66,66 +66,130 @@ flowchart LR
     FX -.->|HMAC /api/admin/hooks/**| AM
 ```
 
-### 模块划分（13 个 Gradle 子模块 + 1 个 Vue 3 前端）
-
-| 模块 | 端口 / 形态 | 职责 |
-|---|---|---|
-| `camunda-common` / `flowable-common` | 库模块 | 零引擎依赖的基础契约：常量、统一响应 `ApiResponse`、全局异常处理、内存审计环形日志 |
-| `camunda-tour` / `flowable-tour` | 库模块 | 双引擎原生能力技术巡展（`/api/tour/**`）：BPMN / DMN / CMMN / 作业 / 历史 / 迁移 / 多租户 |
-| `camunda-open` / `flowable-open` | 库模块 | 单引擎开放接入（`/api/open/**` 与 HMAC `/api/open/admin/**`）：直调本引擎 Java API，启动自动建 9 张 `open_*` 表 |
-| `camunda-bridge` / `flowable-bridge` | 库模块 | 引擎反向桥接出口（`fkAssignListener` / `fkTimeoutNotifyDelegate`）：派单回调与超时催办经 HMAC-SHA256 通知 admin |
-| `camunda-boot` / `flowable-boot` | `8081` / `8082` | 独立引擎可运行应用：装配对应模块、官方 REST、巡展部署初始化与基础身份种子 |
-| `axuu-flowkit-admin` | `8083` | 统一运行时流程管理平台：RBAC、组织主数据同步、模型设计部署、工作台、实例运维、BI、开放接入与租户管理 |
-| `axuu-flowkit-admin-ui` | `5173`（或内置 `8083`） | Vue 3 + TypeScript + Element Plus + bpmn-js 管理台前端，支持独立托管或打包进 `admin` 一体化部署 |
-| `axuu-flowkit-open-client` | Java 17 SDK | 零引擎、零 Spring 依赖的开放接口客户端（仅依赖 `jackson-databind` + JDK `HttpClient`） |
-| `axuu-flowkit-biz-example` | `8084` | 业务接入参考实现（请假 / 立项审批 / 粮食轮转），演示 CUSTOM 远程表单适配器与 SDK 直调开放接口 + 办结回调 |
-
-### 仓库目录
+### 仓库目录结构
 
 ```text
 flowkit/
 ├── settings.gradle · build.gradle · gradle.properties · gradle/libs.versions.toml
 ├── gradlew · gradlew.bat · gradle/wrapper/        # Gradle 8.10.2
-├── README.md · GLOSSARY.md
+├── README.md · GLOSSARY.md · LICENSE
 ├── docs/adr/                                      # 架构决策记录（ADR-0001 ~ ADR-0018）
 ├── sql/                                           # 数据库初始化脚本（00_create_schemas.sql / 03_biz_admin.sql）
 ├── http/                                          # IntelliJ HTTP Client / VS Code REST Client 联调脚本
-├── axuu-flowkit-camunda/                     # 独立 Camunda 引擎 :8081（common / tour / open / bridge / boot）
-├── axuu-flowkit-flowable/                    # 独立 Flowable 引擎 :8082（common / tour / open / bridge / boot）
-├── axuu-flowkit-admin/                       # 运行时流程管理平台 :8083
-├── axuu-flowkit-admin-ui/                    # Vue 3 管理台前端 :5173
-├── axuu-flowkit-open-client/                 # 零依赖开放接口 Java SDK
-└── axuu-flowkit-biz-example/                 # 独立业务案例仓 :8084（leave / initiation / grain）
+├── axuu-flowkit-camunda/                          # 独立 Camunda 引擎服务 :8081（5 个子模块）
+├── axuu-flowkit-flowable/                         # 独立 Flowable 引擎服务 :8082（5 个子模块）
+├── axuu-flowkit-admin/                            # 运行时流程管理平台后端 :8083
+├── axuu-flowkit-admin-ui/                         # Vue 3 管理台前端 :5173
+├── axuu-flowkit-open-client/                      # 零依赖开放接口 Java 17 SDK
+└── axuu-flowkit-biz-example/                      # 独立业务案例仓 :8084（leave / initiation / grain）
 ```
+
+### 顶层子项目总览（6 个顶层工程，含 13 个 Gradle 子模块 + 1 个前端工程）
+
+| 顶层子项目 | 端口 / 形态 | 生产是否必选 | 一句话定位 |
+|---|---|---|---|
+| `axuu-flowkit-camunda` | `:8081`（Spring Boot） | 与 Flowable 二选一 | 独立的 Camunda 7.24 CE 流程引擎服务（含开放接入、桥接与可选巡展） |
+| `axuu-flowkit-flowable` | `:8082`（Spring Boot） | 与 Camunda 二选一 | 独立的 Flowable 7.1 流程引擎服务（含开放接入、桥接与可选巡展） |
+| `axuu-flowkit-admin` | `:8083`（Spring Boot） | 需管理台时必选 | 零引擎 JAR 依赖的运行时流程管理后端，经 HTTP 编排引擎 |
+| `axuu-flowkit-admin-ui` | `:5173` 或内置 `:8083` | 需管理台时必选 | Vue 3 + `bpmn-js` 可视化流程设计器、工作台与运维管理界面 |
+| `axuu-flowkit-open-client` | Java 17 SDK（JAR） | 外部 Java 系统按需引入 | 零引擎、零 Spring 依赖的开放接口客户端，直连任意单引擎 `/api/open/**` |
+| `axuu-flowkit-biz-example` | `:8084`（Spring Boot） | 否（参考示例） | 外部业务接入范例（请假 / 立项审批 / 粮食轮转），演示两种无侵入集成方式 |
 
 ---
 
-## 2. 核心能力
+### 各模块功能详解
 
-### 运行时流程管理（`axuu-flowkit-admin` + `admin-ui`）
+#### 1）`axuu-flowkit-camunda`（Camunda 引擎服务，`:8081`）与 `axuu-flowkit-flowable`（Flowable 引擎服务，`:8082`）
 
-- **在线建模与部署闭环**：内置 `bpmn-js` 设计器与引擎命名空间隔离校验、内嵌官方 XSD 校验、自动 DI 布局补齐、候选人策略分层翻译（静态策略部署期展开，动态策略运行时经 `*-bridge` 回调派单）、BPMN 导入/导出（单文件 / ZIP）、多版本快照与部署自动挂起旧版。
-- **任务工作台**：聚合待办 / 已办 / 我发起 / 我的抄送，支持认领/取消认领、审批/驳回、可退回节点查询（反向 BFS + 历史轨迹过滤）与退回、撤回、撤销、转办、委派/归还、前/后加签与减签、站内信提醒与催办。
-- **表单体系**：支持平台内置动态表单（`NORMAL`，含节点字段级权限 `EDIT / READ / HIDDEN / REQUIRED` 及服务端提交校验）与 **CUSTOM 远程表单适配器**（[ADR-0018](./docs/adr/0018-custom-form-remote-adapters.md)）。
-- **实例运维与流程 BI**：运行实例多条件分页检索、流程图轨迹高亮叠加、运行时/历史变量读写、实例版本迁移向导、A4 审批单 HTML 预览与 PDF 导出、节点耗时/滞留/退回率统计驾驶舱。
-- **权限与安全**：RBAC 菜单/按钮权限与数据范围（`ALL` / `DEPT` / `SELF`）两层正交；组织主数据单向同步双引擎身份表（带失败重试队列）；登录与改密默认强制 RSA-OAEP(SHA-256) 密文传输；预留可插拔 SSO（`SsoTicketVerifier`）与通知通道（`NotifyChannel`）扩展点。
-- **开放接入与租户管理**：统一「系统管理 → 开放接入」页面（内含「接入授权」与「租户管理」双 Tab）与「调用审计」页面，按所选引擎 HMAC 签名代理管理对应引擎的审批流绑定、授权码交付/吊销、回调重发与引擎原生 `tenantId` 注册。
+两套引擎内部采用完全对称的 **5 子模块结构**，彼此零引用：
 
-### 单引擎开放接入（`*-open`）
+| 内部子模块 | 形态 | 核心功能与职责 |
+|---|---|---|
+| `camunda-common` / `flowable-common` | 库模块 | **零引擎依赖的基础契约**：统一接口响应包装 `ApiResponse`、业务异常与全局异常处理器、常量定义、内存环形审计缓冲（供技术巡展记录事件轨迹）。 |
+| `camunda-open` / `flowable-open` | 库模块 | **单引擎原生开放接入核心**：直调本引擎原生 Java API，对外提供完全对称的 `/api/open/**`（路径与请求体均不含引擎标识）及 HMAC-SHA256 保护的 `/api/open/admin/**`。启动时由 `OpenSchemaInitializer` 自动幂等创建 9 张 `open_*` 轻量表，覆盖接入申请→审批发码→授权码鉴权→可选 `tenantId` 隔离→幂等发起→全套任务办理→调用审计→办结回调重试，**无需依赖 `admin` 即可独立服务外部系统**，并内置完整 OpenAPI 3 / Swagger 注解。 |
+| `camunda-bridge` / `flowable-bridge` | 库模块 | **引擎反向桥接出口**（[ADR-0017](./docs/adr/0017-candidate-strategy-layered-computation.md)）：向引擎暴露两个纯技术能力 Bean——动态派单监听器 `${fkAssignListener}` 与定时超时出口 `${fkTimeoutNotifyDelegate}`。引擎绝不直连管理端数据库，而是通过 HMAC-SHA256 签名 HTTP 回调 `axuu-flowkit-admin` 的 `/api/admin/hooks/**` 获取动态候选人名单或触发催办通知。 |
+| `camunda-tour` / `flowable-tour` | 库模块 | **引擎原生核心能力巡展（`/api/tour/**`）**：用最小化的 BPMN / DMN / CMMN 样例与 REST 接口集中演示引擎高频原生特性及双引擎方言差异（见第 6 节矩阵）。**仅用于学习、联调与引擎能力对比，不包含任何业务代码**。 |
+| `camunda-boot` / `flowable-boot` | 可运行应用 | **引擎启动装配层**：聚合本引擎的 `tour` / `open` / `bridge`、暴露官方引擎 REST（Camunda `/engine-rest`；Flowable `/process-api` 等）与 Swagger UI（`/swagger-ui.html`）。内含可开关的 `DeploymentInitializer`（默认 `flowkit.tour.init-enabled=true` 部署 `tour/*` 演示定义与演示用户/组，**生产环境设为 `false` 即可关闭**）；Camunda 侧另含可开关的内嵌 External Task Worker（`AuditReportWorker`）。 |
 
-- **独立自治**：`camunda-open` 与 `flowable-open` 在启动时幂等创建 9 张 `open_*` 表，各自直调本引擎 Java API，无需依赖 `admin` 即可对外服务；提供完整 OpenAPI 3 / Swagger 文档。
-- **发码与鉴权闭环**：业务系统免登录提交接入申请 → 走引擎内绑定审批流 → 末节点写入 `approved=true` 后自动签发 365 天授权码（`fk_<8位前缀>_<密钥>`，库内仅存 SHA-256，明文仅保留至回调成功或管理员确认交付后清除）→ 支持随时吊销即时生效。
-- **租户与系统隔离**：运行接口按 `systemCode + env` 与可选 `tenantId` 严格隔离，支持 `Idempotency-Key` 发起幂等、全量调用审计与办结通用回调（`event="process.completed"`，失败自动重试最多 5 次）。
+#### 2）`axuu-flowkit-admin`（统一运行时流程管理平台后端，`:8083`）
 
-### 业务案例范例（`axuu-flowkit-biz-example`）
+零引擎 JAR 依赖（[ADR-0011](./docs/adr/0011-axuu-flowkit-admin-as-standalone-third-app.md)），全部通过官方引擎 REST 与 `/api/open/admin/**` 编排单引擎或双引擎，独立使用 `flowkit_admin` 库：
 
-在 `8084` 端口独立承载三条互不耦合的业务线（自动在 `flowkit_biz_example` 建表并初始化演示数据），演示零引擎侵入的两种对接方式（详情见 [`axuu-flowkit-biz-example/README.md`](./axuu-flowkit-biz-example/README.md)）：
+- **流程设计（定义生命周期管理）**：流程分类、流程模型草稿存储（[ADR-0013](./docs/adr/0013-model-drafts-in-admin-not-engine.md)）、能力注册表查询、命名空间隔离校验、内嵌官方 XSD 校验、结构完整性校验、候选人策略分层翻译（静态策略部署期展开，动态策略挂载 `*-bridge` 监听器）、BPMN 导入/导出（单文件与 ZIP）、多版本发布快照、新版本部署自动挂起旧版、版本激活/挂起/删除。
+- **表单与适配器体系**：内置 `NORMAL` 动态表单（支持节点级字段权限 `EDIT / READ / HIDDEN / REQUIRED` 及服务端提交校验）与 `CUSTOM` 远程业务表单适配器登记管理（[ADR-0018](./docs/adr/0018-custom-form-remote-adapters.md)）。
+- **任务工作台**：聚合待办 / 已办 / 我发起 / 我的抄送，提供认领/取消认领、审批通过/驳回、可退回节点自动计算（反向图遍历 + 历史轨迹过滤）与退回、撤回、撤销、转办、委派/归还、前/后加签与减签、站内信提醒与催办。
+- **实例运维与流程 BI**：在途与历史实例多条件分页检索、流程图运行轨迹高亮数据、运行时/历史变量读写、运行实例跨版本迁移向导、A4 审批单 HTML 预览与 PDF 导出；流程分析驾驶舱提供发起/办结趋势、节点耗时 Top 榜、滞留预警与退回统计。
+- **组织权限与安全**：用户/部门/岗位/角色权威主数据维护及单向双引擎身份同步（带失败重试队列，[ADR-0012](./docs/adr/0012-org-master-data-as-authority.md)）；RBAC 菜单/按钮权限与正交数据范围权限（`ALL` / `DEPT` / `SELF`）；登录与改密默认强制 RSA-OAEP(SHA-256) 密文传输；操作审计日志；预留可插拔 SSO（`SsoTicketVerifier`）与通知渠道（`NotifyChannel`）扩展点。
+- **开放接入与租户管理**：按所选引擎经 HMAC-SHA256 代理调用 `/api/open/admin/**`，统一提供接入审批流绑定、申请审批追踪、授权码确认交付/吊销、调用审计检索、办结回调重发，以及引擎原生 `tenantId` 租户注册（含 Camunda 原生带租户部署）。
 
-| 业务线 | 数据表 | CUSTOM 表单适配器 | 开放接口演示入口 | 参考模板（`resources/bpmn/`） |
+#### 3）`axuu-flowkit-admin-ui`（Vue 3 管理台前端，`:5173` / 内置 `:8083`）
+
+基于 Vue 3 + Vite 5 + TypeScript + Element Plus + Pinia + `bpmn-js 17`（详见 [`axuu-flowkit-admin-ui/README.md`](./axuu-flowkit-admin-ui/README.md)）：
+
+- **可视化流程建模**：集成 `bpmn-js` 设计器、自定义扩展属性面板（候选人策略、字段权限矩阵、超时提醒、退回目标配置）与无 DI 图形自动布局补齐（`ensureDiagram.ts`）。
+- **完整业务台与管理后台**：驾驶舱、工作台（发起/待办/已办/我发起/抄送/实例运维/消息中心）、流程设计（分类/模型/定义/表单/适配器/用户组）、流程分析 BI、系统管理（用户/部门/岗位/角色/菜单/操作日志/开放接入含「接入授权」与「租户管理」双 Tab / 调用审计）。
+- **灵活部署**：开发期经 Vite 代理直连 `:8083`；生产支持 Nginx 前后端分离托管，或将 `dist/` 拷入 `axuu-flowkit-admin/src/main/resources/static/` 单进程一体化运行。
+
+#### 4）`axuu-flowkit-open-client`（零依赖开放接入 Java 17 SDK）
+
+Maven 坐标 `cn.axuu.flowkit:axuu-flowkit-open-client:1.0.0`，仅依赖 `jackson-databind` 与 JDK 17 内置 `HttpClient`（详见 [`axuu-flowkit-open-client/README.md`](./axuu-flowkit-open-client/README.md)）：
+
+- `FlowkitOpenClient`：面向业务系统的线程安全客户端，封装免登录接入申请与全套实例/任务运行 API，支持 `withAuth(...)` 按租户/业务线复用连接池动态切换授权码，一套代码无感切换 Camunda 或 Flowable。
+- `FlowkitOpenAdminClient`：面向运维脚本或无管理台场景的 HMAC-SHA256 客户端，覆盖 `/api/open/admin/**` 全部管理动作及带 `tenantId` 的原生 BPMN 部署。
+- `OpenModels` / `OpenScopes` / `FlowkitOpenException`：强类型 Java `record` 请求/响应模型、13 项 Scope 常量与统一异常封装。
+
+#### 5）`axuu-flowkit-biz-example`（独立业务接入案例仓，`:8084`）
+
+与双引擎及管理端保持**零引擎依赖、零管理端依赖**，仅依赖 `axuu-flowkit-open-client`，启动时自动在 `flowkit_biz_example` 库建表并初始化演示数据，平级演示三条互不耦合的业务线（详见 [`axuu-flowkit-biz-example/README.md`](./axuu-flowkit-biz-example/README.md)）：
+
+| 业务线 | 数据表 | CUSTOM 表单适配器 | 开放接口演示入口（SDK 直调） | 参考模板（`resources/bpmn/`） |
 |---|---|---|---|---|
 | 请假 `leave` | `sample_leave` | `/ff-adapter/**` | — | — |
 | 立项审批 `initiation` | `biz_proj_initiation`、`biz_budget_change` | `/initiation/ff-adapter/**` | `/api/biz/initiation/**` | `biz-initiation.bpmn` |
 | 粮食轮转 `grain` | `biz_storage_house`、`biz_grain_receipt`、`biz_rotation_plan` | `/grain/ff-adapter/**` | `/api/biz/grain/**` | `biz-grain-receipt.bpmn`、`biz-rotation-plan.bpmn` |
+
+演示两种无引擎侵入的集成模式：① 通过 **CUSTOM 远程表单适配器** 挂入管理台工作台；② 业务系统落本地单据后经 **`FlowkitOpenClient` 直调引擎 `/api/open/**`**，并由 `OpenCallbackController` 接收引擎办结回调（`event="process.completed"`）回写业务终态。
+
+---
+
+## 2. 核心术语与概念速查
+
+下文解释本仓库文档与界面中高频出现的工作流标准术语与平台架构专有名词；立项审批、粮食轮转等业务域词汇请查阅完整术语表 [GLOSSARY.md](./GLOSSARY.md)。
+
+### 2.1 流程标准与核心对象
+
+| 术语 | 含义说明 |
+|---|---|
+| **BPMN 2.0** | 业务流程模型与标记法（Business Process Model and Notation），以标准 XML 描述审批节点（UserTask）、服务任务（ServiceTask）、排他/并行/包容网关、定时/信号/错误事件等流程编排逻辑。 |
+| **DMN** | 决策模型与标记法（Decision Model and Notation），将金额分级、会签票数门槛等复杂规则抽离为独立的决策表（Camunda 使用 FEEL 表达式，Flowable 使用 UEL 表达式），可被 BPMN 业务规则任务直接调用。 |
+| **CMMN** | 案例管理模型与标记法（Case Management Model and Notation），适用于没有固定先后顺序、按事件或人工按需激活的弹性处置场景（如项目执行异常、问题粮处置）。 |
+| **流程模型 / 部署 / 流程定义 / 流程实例** | 四者构成流程生命周期链条：**流程模型（Model）**是存在 `admin` 侧的草稿 XML 与表单/策略配置，尚未进入引擎；**部署（Deployment）**是将模型定稿发布进引擎的动作；**流程定义（Process Definition）**是部署后引擎生成的不可变可执行版本（`v1`、`v2`…）；**流程实例（Process Instance）**是每次业务发起审批后按某个定义运行的一条具体在途/历史流转记录。 |
+| **DI（Diagram Interchange）** | BPMN XML 中保存各节点坐标与连线折点的图形布局层。缺少 DI 时流程仍可执行但无法直接画图，管理台提供自动 DI 布局补全以便可视化设计与轨迹展示。 |
+
+### 2.2 任务办理与审批动作（易混淆概念辨析）
+
+| 术语 | 含义与边界说明 |
+|---|---|
+| **办理人 vs 候选人 / 候选组 / 认领** | **办理人（Assignee）**是任务的唯一责任人，直接出现在其待办中；**候选人（Candidate User）**与**候选组（Candidate Group）**是共享认领池，任务创建时尚无归属，池中任一成员执行**认领（Claim）**后独占成为办理人（取消认领则退回池中）。 |
+| **会签 vs 或签** | 多实例多人审批的两种聚合规则：**会签**要求全部（或达到约定比例/票数）审批人同意后才进入下一节点；**或签**只要任意一人同意即可通过。 |
+| **加签（前加签 / 后加签）与减签** | 在途审批节点临时追加审批人（通过父任务下挂子任务实现，不破坏原会签配置）：**前加签**由新人先审，审完回到原办理人；**后加签**由原办理人先审，再流转给新人。**减签**用于撤销尚未办理的加签子任务。 |
+| **转办 vs 委派（归还）** | **转办（Transfer）**将任务所有权彻底移交给他人，原办理人退出本节点；**委派（Delegate）**请他人代为处理，受托人完成后执行**归还（Resolve）**，任务重新回到原办理人名下做最终提交。 |
+| **退回（驳回） vs 撤回 vs 撤销** | **退回/驳回（Return）**：审批人把流程打回到前面某个已走过的历史节点重新依次审批（不会误杀无关并行分支）；**撤回（Withdraw）**：审批人把自己刚提交、且下一节点尚未办理的任务取回重办；**撤销（Cancel）**：发起人或管理员提前终止整条流程实例，历史审批记录保留可查。 |
+| **催办与抄送** | **催办（Urge）**向当前未办任务的责任人重发提醒，不改变流程状态；**抄送（CC）**将流程进展知会相关人员，抄送人仅可查阅进度与单据，不参与审批。 |
+
+### 2.3 FlowKit 平台架构专有术语
+
+| 术语 | 含义说明 |
+|---|---|
+| **技术巡展（`*-tour`）** | 双引擎内置的原生能力演示与方言对照模块（`/api/tour/**`），覆盖企业高频核心特性（而非 100% 全量冷门特性）；**不含业务代码**，生产可通过 `flowkit.tour.init-enabled=false` 关闭其启动装配。 |
+| **开放接入（`*-open`）与授权码（`X-FK-App`）** | 单引擎原生对外暴露的标准化业务接入层（`/api/open/**`）。外部系统免登录提交接入申请并经引擎内审批流通过后，获得 `fk_<8位前缀>_<密钥>` 授权码（数据库仅存 SHA-256 哈希），凭授权码与申请的 Scope 权限直调目标引擎，无需依赖 `admin`。 |
+| **引擎桥接（`*-bridge`）** | 引擎内极薄的反向 HTTP 回调模块（`${fkAssignListener}` 与 `${fkTimeoutNotifyDelegate}`），用于把动态派单与超时事件通过 HMAC-SHA256 签名通知给 `admin`，避免引擎反向耦合管理端数据库。 |
+| **候选人策略分层翻译** | 设计器配置的选人规则按计算时机分层处理（[ADR-0017](./docs/adr/0017-candidate-strategy-layered-computation.md)）：静态名单（指定人、角色、岗位、固定部门）在**部署期**直接展开写入 BPMN；动态规则（如发起人部门负责人、表单字段取值）在**运行期**经 `*-bridge` 回调 `admin` 实时计算。 |
+| **能力注册表** | 引擎向设计器暴露的、当前 JVM 中已注册的 `JavaDelegate` / 监听器 / 脚本清单。在线设计的流程只能引用清单中已有的能力，避免运行时执行未受控的类。 |
+| **NORMAL 动态表单 vs CUSTOM 表单适配器** | `NORMAL` 表单由管理台内置设计器配置，提交后以 JSON 写入流程变量，支持节点级字段权限；`CUSTOM` 表单由管理台按 `bpm_form_adapter` 登记的远程 HTTP 地址拉取外部业务系统表单并回调业务系统落单，管理台本身不内嵌任何业务域代码。 |
+| **原生多租户（`tenantId`）** | 直接复用 Camunda / Flowable 原生的 `TENANT_ID_` 列实现流程定义、实例与任务的物理数据隔离；开放接入授权码支持绑定 `tenantId`，默认严格隔离不回落公共流程定义（`flowkit.open.tenant-fallback-public=false`）。 |
+| **正交数据权限** | 将“能看到哪些菜单/按钮”（RBAC 功能权限）与“能查看/操作哪部分数据”（数据范围：`ALL` 全部 / `DEPT` 本部门及子部门 / `SELF` 仅本人）拆成两个互相独立的正交维度叠加校验。 |
+| **HMAC-SHA256 与 `Idempotency-Key`** | **HMAC-SHA256** 用于引擎与管理端之间的内部回调及 `/api/open/admin/**` 管理接口鉴权（对时间戳 + 原始请求体签名，防篡改与重放）；**`Idempotency-Key`** 是开放接口发起流程时的可选幂等请求头，防止网络超时重试造成重复发起流程实例。 |
 
 ---
 
@@ -177,6 +241,7 @@ mysql -uroot -p < sql/03_biz_admin.sql
 | `JWT_SECRET` | `admin` | 管理端 JWT 签名密钥（生产必须覆盖为随机强密钥） |
 | `RSA_PRIVATE_KEY` | `admin` | 可选，登录口令解密用 PKCS#8 RSA 私钥（留空则每次启动自动生成 2048 位密钥；多实例部署建议固定） |
 | `FF_ADMIN_URL` | `camunda-boot` / `flowable-boot` | 引擎回调管理端基址，默认 `http://localhost:8083` |
+| `FLOWKIT_TOUR_INIT_ENABLED` | `camunda-boot` / `flowable-boot` | 是否在启动时自动部署 `tour` 巡展定义与演示用户/组，默认 `true`（生产环境推荐设为 `false`） |
 | `FLOWKIT_OPEN_AUTH_CODE` | `biz-example` | 业务案例直调 `/api/open/**` 的授权码（也可在请求头 `X-FK-App` 传入） |
 | `FLOWKIT_ADAPTER_SECRET` | `biz-example` | CUSTOM 表单适配器可选 HMAC 验签密钥（需与 `bpm_form_adapter.hmac_secret` 一致） |
 
@@ -268,11 +333,11 @@ client.completeTask("boss", taskId, new CompleteTaskReq("同意", Map.of("approv
 
 ---
 
-## 6. 技术巡展、官方 REST 与接口测试
+## 6. 技术巡展、引擎桥接与官方 REST
 
-### 双引擎技术覆盖矩阵（`/api/tour/**`）
+### 双引擎技术巡展矩阵（`/api/tour/**`）
 
-两套引擎启动时通过 `DeploymentInitializer` 程序化部署各自的技术巡展定义，覆盖共性能力对照与独门能力演示（[ADR-0003](./docs/adr/0003-common-tech-dual-write-exclusive-tech-single-write.md)）：
+`*-tour` 聚焦企业开发最核心的高频原生能力与双引擎独门特性对照（[ADR-0003](./docs/adr/0003-common-tech-dual-write-exclusive-tech-single-write.md)），而非 100% 穷举冷门元素或外围重型组件。启动时由 `DeploymentInitializer` 程序化部署（生产环境可设 `flowkit.tour.init-enabled=false` 关闭，不影响任何正式业务流程）：
 
 | 能力领域 | Camunda（`:8081`） | Flowable（`:8082`） | 说明 |
 |---|---|---|---|
@@ -318,9 +383,10 @@ Headers: X-FK-Timestamp: <epoch-ms>
 ## 7. 安全与生产部署须知
 
 1. **引擎 REST 仅限内网可达**：`8081` / `8082` 的官方 REST 与 `/api/tour/**` 不设内置鉴权（[ADR-0016](./docs/adr/0016-engine-rest-unauthenticated-on-lan.md)），生产环境必须置于内网或经网关统一收口；对外管理入口统一走 `admin`（`/api/admin/**`，JWT + RBAC），外部业务系统统一走开放接入（`/api/open/**`，授权码鉴权）。
-2. **强制覆盖敏感配置**：上线前务必通过环境变量覆盖 `MYSQL_PASSWORD`、`HOOK_SECRET`、`JWT_SECRET`；管理端多实例部署时通过 `flowkit.security.rsa-private-key` 注入固定 PKCS#8 RSA 私钥，并修改默认种子账号密码。
-3. **数据源隔离级别**：Camunda 要求事务隔离级别为 `TRANSACTION_READ_COMMITTED`（MySQL 默认 `REPEATABLE_READ` 会触发 `ENGINE-12019`），两套引擎 `application.yml` 已统一配置。
-4. **Camunda 根路径与 EOL 提示**：保持 `camunda.bpm.webapp.index-redirect-enabled: false` 以免 `/` 被重定向拦截；Camunda 7 CE 已 EOL，长期生产演进请评估 [ADR-0002](./docs/adr/0002-adopt-camunda-7-24-despite-ce-eol.md) 中提到的替代方案（如 CIB seven）或直接采用本仓库的 Flowable 7 引擎。
+2. **关闭演示巡展装配**：正式环境建议设置 `FLOWKIT_TOUR_INIT_ENABLED=false`（及 Camunda 侧 `flowkit.external-worker.enabled=false`），避免引擎启动时写入 `tour/*` 示例流程定义与演示账号。
+3. **强制覆盖敏感配置**：上线前务必通过环境变量覆盖 `MYSQL_PASSWORD`、`HOOK_SECRET`、`JWT_SECRET`；管理端多实例部署时通过 `flowkit.security.rsa-private-key` 注入固定 PKCS#8 RSA 私钥，并修改默认种子账号密码。
+4. **数据源隔离级别**：Camunda 要求事务隔离级别为 `TRANSACTION_READ_COMMITTED`（MySQL 默认 `REPEATABLE_READ` 会触发 `ENGINE-12019`），两套引擎 `application.yml` 已统一配置。
+5. **Camunda 根路径与 EOL 提示**：保持 `camunda.bpm.webapp.index-redirect-enabled: false` 以免 `/` 被重定向拦截；Camunda 7 CE 已 EOL，长期生产演进请评估 [ADR-0002](./docs/adr/0002-adopt-camunda-7-24-despite-ce-eol.md) 中提到的替代方案（如 CIB seven）或直接采用本仓库的 Flowable 7 引擎。
 
 ---
 

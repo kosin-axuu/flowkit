@@ -13,13 +13,16 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * 启动装配：程序化部署 tour(f01~f22) 技术巡展定义与身份种子。
+ * 启动装配（可通过 {@code flowkit.tour.init-enabled=false} 关闭，生产环境推荐关闭）：
+ * 程序化部署 tour(f01~f22) 技术巡展定义与演示身份种子（接入管理端后组织主数据以 admin 为权威源，见 ADR-0012）。
  * 业务流程与业务表已迁入 axuu-flowkit-biz-example，引擎应用保持纯净。
  */
 @Component
+@ConditionalOnProperty(prefix = "flowkit.tour", name = "init-enabled", havingValue = "true", matchIfMissing = true)
 public class DeploymentInitializer implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(DeploymentInitializer.class);
 

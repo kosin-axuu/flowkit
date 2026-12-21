@@ -29,6 +29,9 @@ flowable:
   async-executor-activate: true      # 异步检斤、定时提醒、消息投递都依赖它
 
 flowkit:
+  tour:
+    # 启动时是否自动部署 tour 技术巡展定义并写入演示用户/组；生产环境可设为 false
+    init-enabled: ${FLOWKIT_TOUR_INIT_ENABLED:true}
   bridge:
     admin-base-url: ${FF_ADMIN_URL:http://localhost:8083}
     hook-secret: ${HOOK_SECRET:change-me-in-production-hook-secret}

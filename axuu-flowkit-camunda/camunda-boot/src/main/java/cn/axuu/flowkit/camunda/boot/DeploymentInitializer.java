@@ -10,15 +10,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * 启动装配：
+ * 启动装配（可通过 {@code flowkit.tour.init-enabled=false} 关闭，生产环境推荐关闭）：
  * 1) 程序化部署 tour 全部技术巡展定义（含 DMN/CMMN）；业务流程已迁出，由管理端按需导入发布。
  * tenant-demo.bpmn 不自动部署，由 /api/tour/admin/deploy-tenant 做租户部署演示。
- * 2) 身份种子：引擎内置用户/组。
+ * 2) 身份种子：引擎内置演示用户/组（接入管理端后组织主数据以 admin 为权威源，见 ADR-0012）。
  */
 @Component
+@ConditionalOnProperty(prefix = "flowkit.tour", name = "init-enabled", havingValue = "true", matchIfMissing = true)
 public class DeploymentInitializer implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(DeploymentInitializer.class);
 
