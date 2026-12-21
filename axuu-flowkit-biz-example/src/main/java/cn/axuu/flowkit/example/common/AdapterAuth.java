@@ -10,7 +10,9 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
-/** 与 admin BizFormAdapterClient 同款 HMAC（可选）。 */
+/**
+ * 与 admin BizFormAdapterClient 同款 HMAC（可选）。
+ */
 @Component
 public class AdapterAuth {
     private static final long SKEW_MS = 5 * 60 * 1000L;
@@ -20,9 +22,12 @@ public class AdapterAuth {
 
     public void verify(String ts, String sig, String rawBody) {
         if (secret == null || secret.isBlank()) return;
-        if (ts == null || sig == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "adapter auth failed");
+        if (ts == null || sig == null)
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "adapter auth failed");
         long t;
-        try { t = Long.parseLong(ts); } catch (NumberFormatException e) {
+        try {
+            t = Long.parseLong(ts);
+        } catch (NumberFormatException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "adapter auth failed");
         }
         if (Math.abs(System.currentTimeMillis() - t) > SKEW_MS) {
@@ -36,8 +41,11 @@ public class AdapterAuth {
             if (!MessageDigest.isEqual(hex.getBytes(StandardCharsets.UTF_8), sig.getBytes(StandardCharsets.UTF_8))) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "adapter auth failed");
             }
-        } catch (ResponseStatusException e) { throw e; }
-        catch (Exception e) { throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "adapter auth failed"); }
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "adapter auth failed");
+        }
     }
 
     private static String toHex(byte[] raw) {
