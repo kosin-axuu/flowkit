@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import cn.axuu.flowkit.admin.common.BizException;
 import cn.axuu.flowkit.admin.common.Constants;
-import cn.axuu.flowkit.admin.engine.OrgSyncService;
 import cn.axuu.flowkit.admin.system.dto.Reqs;
 import cn.axuu.flowkit.admin.system.entity.SysRole;
 import cn.axuu.flowkit.admin.system.entity.SysRoleMenu;
@@ -18,16 +17,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 角色：code 即引擎候选组 id（ADR-0017），创建后不可改。 */
+/** 管理台角色（仅用于 Admin 后台菜单与按钮权限，不同步至流程引擎）。 */
 @Service
 public class SysRoleService {
     private final SysRoleMapper roleMapper;
     private final SysRoleMenuMapper roleMenuMapper;
     private final SysUserRoleMapper userRoleMapper;
-    private final OrgSyncService sync;
 
-    public SysRoleService(SysRoleMapper roleMapper, SysRoleMenuMapper roleMenuMapper, SysUserRoleMapper userRoleMapper, OrgSyncService sync) {
-        this.roleMapper = roleMapper; this.roleMenuMapper = roleMenuMapper; this.userRoleMapper = userRoleMapper; this.sync = sync;
+    public SysRoleService(SysRoleMapper roleMapper, SysRoleMenuMapper roleMenuMapper, SysUserRoleMapper userRoleMapper) {
+        this.roleMapper = roleMapper; this.roleMenuMapper = roleMenuMapper; this.userRoleMapper = userRoleMapper;
     }
 
     public Page<SysRole> page(int page, int size, String keyword) {
@@ -52,7 +50,6 @@ public class SysRoleService {
         r.setDataScope(req.dataScope() == null ? "SELF" : req.dataScope());
         r.setStatus(req.status() == null ? Constants.STATUS_ENABLED : req.status()); r.setRemark(req.remark());
         roleMapper.insert(r);
-        sync.roleGroupUpsert(r, List.of());
         return r;
     }
 
@@ -60,11 +57,10 @@ public class SysRoleService {
     public void update(Long id, Reqs.RoleReq req) {
         SysRole r = roleMapper.selectById(id);
         if (r == null) throw new BizException("角色不存在");
-        if (!r.getCode().equals(req.code())) throw new BizException("角色码是引擎候选组 id，不可修改（改名请改 name）");
+        if (!r.getCode().equals(req.code())) throw new BizException("角色码不可修改（改名请改 name）");
         r.setName(req.name()); r.setDataScope(req.dataScope()); r.setStatus(req.status()); r.setRemark(req.remark());
         if (req.sort() != null) r.setSort(req.sort());
         roleMapper.updateById(r);
-        sync.roleGroupUpsert(r, List.of());
     }
 
     @Transactional
@@ -76,7 +72,6 @@ public class SysRoleService {
         roleMenuMapper.delete(new QueryWrapper<SysRoleMenu>().eq("role_id", id));
         userRoleMapper.delete(new QueryWrapper<SysUserRole>().eq("role_id", id));
         roleMapper.deleteById(id);
-        sync.roleGroupDelete(r.getCode());
     }
 
     @Transactional

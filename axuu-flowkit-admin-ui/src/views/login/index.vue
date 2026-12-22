@@ -5,17 +5,18 @@
       <div class="logo-row">
         <span class="mark" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <rect x="2" y="2.5" width="4.5" height="4.5" rx="1.4" fill="#ffffff" />
-            <rect x="9.5" y="9" width="4.5" height="4.5" rx="1.4" fill="#a4d4c5" />
-            <path d="M6.5 4.75H10.5C11.19 4.75 11.75 5.31 11.75 6V9" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" />
-            <circle cx="4.25" cy="11.25" r="2" fill="#ffb084" />
+            <rect x="2" y="2.5" width="4.5" height="4.5" rx="1.4" fill="#ffffff"/>
+            <rect x="9.5" y="9" width="4.5" height="4.5" rx="1.4" fill="#a4d4c5"/>
+            <path d="M6.5 4.75H10.5C11.19 4.75 11.75 5.31 11.75 6V9" stroke="#ffffff" stroke-width="1.5"
+                  stroke-linecap="round"/>
+            <circle cx="4.25" cy="11.25" r="2" fill="#ffb084"/>
           </svg>
         </span>
         <span class="name">FlowKit</span>
         <span class="env-pill">Admin</span>
       </div>
       <span class="conn-pill" :class="pingOk ? 'ok' : 'err'">
-        <i class="dot" />{{ pingOk ? '服务正常' : '未连通' }}
+        <i class="dot"/>{{ pingOk ? '服务正常' : '未连通' }}
       </span>
     </header>
 
@@ -30,11 +31,11 @@
 
         <!-- Clay hero-illustration-card（24px 圆角 + 3D 黏土插画 + 嵌入式流程状态片段） -->
         <div class="hero-card">
-          <img :src="clayHero" alt="FlowKit 流程编排三维黏土插画" class="hero-img" />
+          <img :src="clayHero" alt="FlowKit 流程编排三维黏土插画" class="hero-img"/>
           <div class="mockup" aria-hidden="true">
             <div class="mk-head">
               <span class="mono mk-id">INIT-45B14A05</span>
-              <span class="mk-pill"><i class="dot ok" />RUNNING</span>
+              <span class="mk-pill"><i class="dot ok"/>RUNNING</span>
             </div>
             <div class="mk-nodes">
               <div class="mk-node teal">
@@ -55,15 +56,15 @@
 
         <div class="pills">
           <div class="feat-chip">
-            <span class="swatch teal" />
+            <span class="swatch teal"/>
             <span><strong>引擎独立</strong> · 内置 <code class="mono">/api/open/**</code></span>
           </div>
           <div class="feat-chip">
-            <span class="swatch lavender" />
+            <span class="swatch lavender"/>
             <span><strong>热发布治理</strong> · BPMN 设计与 XSD 校验</span>
           </div>
           <div class="feat-chip">
-            <span class="swatch peach" />
+            <span class="swatch peach"/>
             <span><strong>细粒度权限</strong> · RBAC 与加密登录</span>
           </div>
         </div>
@@ -77,17 +78,17 @@
 
           <el-form @submit.prevent="doLogin" size="large" label-position="top">
             <el-form-item label="账号">
-              <el-input v-model="form.username" placeholder="输入登录账号" :prefix-icon="User" autocomplete="username" />
+              <el-input v-model="form.username" placeholder="输入登录账号" :prefix-icon="User" autocomplete="username"/>
             </el-form-item>
             <el-form-item label="密码">
               <el-input
-                v-model="form.password"
-                type="password"
-                show-password
-                placeholder="输入登录密码"
-                :prefix-icon="Lock"
-                autocomplete="current-password"
-                @keyup.enter="doLogin"
+                  v-model="form.password"
+                  type="password"
+                  show-password
+                  placeholder="输入登录密码"
+                  :prefix-icon="Lock"
+                  autocomplete="current-password"
+                  @keyup.enter="doLogin"
               />
             </el-form-item>
           </el-form>
@@ -108,18 +109,18 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { Lock, User } from '@element-plus/icons-vue'
-import { useAuthStore } from '@/stores/auth'
-import { ping } from '@/api/system'
+import {onMounted, reactive, ref} from 'vue'
+import {useRoute, useRouter} from 'vue-router'
+import {ElMessage} from 'element-plus'
+import {Lock, User} from '@element-plus/icons-vue'
+import {useAuthStore} from '@/stores/auth'
+import {ping} from '@/api/system'
 import clayHero from '@/assets/clay-hero.jpg'
 
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
-const form = reactive({ username: 'admin', password: '' })
+const form = reactive({username: 'admin', password: ''})
 const loading = ref(false)
 const pingOk = ref(false)
 
@@ -169,11 +170,13 @@ async function doLogin() {
   justify-content: space-between;
   flex: none;
 }
+
 .logo-row {
   display: flex;
   align-items: center;
   gap: 10px;
 }
+
 .mark {
   width: 32px;
   height: 32px;
@@ -183,6 +186,7 @@ async function doLogin() {
   align-items: center;
   justify-content: center;
 }
+
 .name {
   font-family: var(--font-display);
   font-size: 18px;
@@ -190,6 +194,7 @@ async function doLogin() {
   letter-spacing: -0.4px;
   color: var(--color-ink);
 }
+
 .env-pill {
   font-size: 11px;
   font-weight: 600;
@@ -222,6 +227,7 @@ async function doLogin() {
   font-weight: 600;
   letter-spacing: 1.5px;
 }
+
 .brand h1 {
   margin: 0 0 12px;
   font-family: var(--font-display);
@@ -231,6 +237,7 @@ async function doLogin() {
   letter-spacing: -1.2px;
   color: var(--color-ink);
 }
+
 .slogan {
   margin: 0 0 26px;
   max-width: 580px;
@@ -247,6 +254,7 @@ async function doLogin() {
   overflow: hidden;
   padding-bottom: 16px;
 }
+
 .hero-img {
   display: block;
   width: 100%;
@@ -254,6 +262,7 @@ async function doLogin() {
   object-fit: cover;
   object-position: center 62%;
 }
+
 .mockup {
   margin: -14px 18px 0;
   position: relative;
@@ -262,16 +271,19 @@ async function doLogin() {
   border-radius: var(--radius-lg);
   padding: 14px 16px;
 }
+
 .mk-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 10px;
 }
+
 .mk-id {
   font-size: 12px;
   color: var(--color-muted);
 }
+
 .mk-pill {
   display: inline-flex;
   align-items: center;
@@ -284,11 +296,13 @@ async function doLogin() {
   border-radius: var(--radius-pill);
   padding: 2px 10px;
 }
+
 .mk-nodes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
+
 .mk-node {
   border-radius: var(--radius-md);
   padding: 10px 12px;
@@ -296,12 +310,35 @@ async function doLogin() {
   flex-direction: column;
   gap: 2px;
 }
-.mk-node.teal { background: var(--color-brand-teal); color: var(--color-on-dark); }
-.mk-node.teal .mk-meta { color: rgba(255, 255, 255, 0.78); }
-.mk-node.lavender { background: var(--color-brand-lavender); color: var(--color-ink); }
-.mk-node.peach { background: var(--color-brand-peach); color: var(--color-ink); }
-.mk-title { font-size: 13px; font-weight: 600; }
-.mk-meta { font-size: 11px; opacity: 0.82; }
+
+.mk-node.teal {
+  background: var(--color-brand-teal);
+  color: var(--color-on-dark);
+}
+
+.mk-node.teal .mk-meta {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.mk-node.lavender {
+  background: var(--color-brand-lavender);
+  color: var(--color-ink);
+}
+
+.mk-node.peach {
+  background: var(--color-brand-peach);
+  color: var(--color-ink);
+}
+
+.mk-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mk-meta {
+  font-size: 11px;
+  opacity: 0.82;
+}
 
 .pills {
   display: flex;
@@ -309,6 +346,7 @@ async function doLogin() {
   gap: 8px;
   margin-top: 16px;
 }
+
 .feat-chip {
   display: inline-flex;
   align-items: center;
@@ -320,23 +358,42 @@ async function doLogin() {
   color: var(--color-body);
   white-space: nowrap;
 }
-.feat-chip strong { color: var(--color-ink); font-weight: 600; }
-.feat-chip code { font-size: 11px; color: var(--color-brand-teal); }
+
+.feat-chip strong {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.feat-chip code {
+  font-size: 11px;
+  color: var(--color-brand-teal);
+}
+
 .swatch {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex: none;
 }
-.swatch.teal { background: var(--color-brand-teal); }
-.swatch.lavender { background: var(--color-brand-lavender); }
-.swatch.peach { background: var(--color-brand-peach); }
+
+.swatch.teal {
+  background: var(--color-brand-teal);
+}
+
+.swatch.lavender {
+  background: var(--color-brand-lavender);
+}
+
+.swatch.peach {
+  background: var(--color-brand-peach);
+}
 
 .pane {
   display: flex;
   flex-direction: column;
   align-items: center;
 }
+
 .card {
   width: 100%;
   max-width: 420px;
@@ -345,6 +402,7 @@ async function doLogin() {
   border-radius: var(--radius-xl);
   padding: 36px 32px 30px;
 }
+
 .card-tag {
   display: inline-block;
   font-size: 12px;
@@ -355,6 +413,7 @@ async function doLogin() {
   padding: 3px 11px;
   margin-bottom: 14px;
 }
+
 .card h2 {
   margin: 0 0 6px;
   font-family: var(--font-display);
@@ -363,15 +422,18 @@ async function doLogin() {
   letter-spacing: -0.6px;
   color: var(--color-ink);
 }
+
 .sub {
   margin: 0 0 24px;
   font-size: 14px;
   color: var(--color-muted);
 }
+
 .go {
   width: 100%;
   margin-top: 8px;
 }
+
 .tips {
   margin-top: 22px;
   padding: 10px 14px;
@@ -382,15 +444,18 @@ async function doLogin() {
   justify-content: space-between;
   gap: 8px;
 }
+
 .tip-lbl {
   font-size: 12px;
   color: var(--color-muted);
 }
+
 .cred {
   font-size: 12px;
   font-weight: 600;
   color: var(--color-ink);
 }
+
 .conn-pill {
   display: inline-flex;
   align-items: center;
@@ -403,15 +468,23 @@ async function doLogin() {
   color: var(--color-ink);
   white-space: nowrap;
 }
+
 .dot {
   display: inline-block;
   width: 7px;
   height: 7px;
   border-radius: 50%;
 }
+
 .dot.ok,
-.conn-pill.ok .dot { background: var(--color-success); }
-.conn-pill.err .dot { background: var(--color-error); }
+.conn-pill.ok .dot {
+  background: var(--color-success);
+}
+
+.conn-pill.err .dot {
+  background: var(--color-error);
+}
+
 .foot {
   margin-top: 20px;
   font-size: 12px;
@@ -419,18 +492,38 @@ async function doLogin() {
 }
 
 @media (max-width: 960px) {
-  .top { padding: 0 18px; }
+  .top {
+    padding: 0 18px;
+  }
+
   .stage {
     grid-template-columns: 1fr;
     gap: 28px;
     padding: 12px 18px 36px;
   }
-  .brand h1 { font-size: 32px; letter-spacing: -0.6px; }
-  .hero-img { height: 220px; }
-  .pane { order: -1; }
-  .card { max-width: 100%; padding: 28px 22px; }
+
+  .brand h1 {
+    font-size: 32px;
+    letter-spacing: -0.6px;
+  }
+
+  .hero-img {
+    height: 220px;
+  }
+
+  .pane {
+    order: -1;
+  }
+
+  .card {
+    max-width: 100%;
+    padding: 28px 22px;
+  }
 }
+
 @media (max-width: 560px) {
-  .mk-nodes { grid-template-columns: 1fr; }
+  .mk-nodes {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

@@ -10,11 +10,6 @@ public final class Constants {
     public static final String ENGINE_CAMUNDA = "camunda";
     public static final String ENGINE_FLOWABLE = "flowable";
 
-    public static final String SYNC_PENDING = "PENDING";
-    public static final String SYNC_SUCCESS = "SUCCESS";
-    public static final String SYNC_FAILED = "FAILED";
-    public static final String SYNC_DEAD = "DEAD";
-
     public static final String MODEL_DRAFT = "DRAFT";
     public static final String MODEL_DEPLOYED = "DEPLOYED";
     public static final String MODEL_OFFLINE = "OFFLINE";
@@ -29,15 +24,7 @@ public final class Constants {
     public static final Integer STATUS_DISABLED = 0;
 
     /**
-     * 同步实体类型与操作（admin_sync_task.entity_type / op）
-     */
-    public static final String ENTITY_USER = "user";
-    public static final String ENTITY_GROUP = "group";
-    public static final String OP_UPSERT = "upsert";
-    public static final String OP_DELETE = "delete";
-
-    /**
-     * 引擎侧部门候选组 id 前缀：dept-<sys_dept.id>（ADR-0017 部署期展开用）
+     * 引擎侧部门候选组 id 前缀：dept-<deptCode>
      */
     public static final String GROUP_DEPT_PREFIX = "dept-";
 

@@ -191,6 +191,14 @@ public class TaskService {
 
     /** 办结：先落意见再 complete（任务消失后 comment 就挂不上去了）；随后通知发起人审批结果。 */
     public void complete(String engine, String taskId, String username, String message, Map<String, Object> variables) {
+        complete(engine, taskId, username, message, variables, null);
+    }
+
+    /**
+     * 办结并可选动态指定下一节点处理人：通过 {@code _flowkit_next_assignees} 变量交由目标引擎的全局 {@code TASK_CREATED} 钩子立即指派下一节点。
+     */
+    public void complete(String engine, String taskId, String username, String message,
+                         Map<String, Object> variables, Object nextAssignees) {
         // 后加签拦截：父任务必须等加签子任务全终态（settleParent 会代办结）
         if (signService.isAfterPending(engine, taskId)) throw new BizException("该任务存在未办完的后加签子任务，请先处理加签");
         EngineGateway gw = gateway(engine);
@@ -207,7 +215,12 @@ public class TaskService {
             // M14：服务端字段权限裁剪/必填校验（防绕过，前端渲染只是体验）
             variables = fieldPerms.applyToSubmit(defId, actId, variables);
         }
-        gw.complete(taskId, username, variables);
+        String nextCsv = normalizeAssigneesCsv(nextAssignees);
+        Map<String, Object> submitVars = variables == null ? new LinkedHashMap<>() : new LinkedHashMap<>(variables);
+        if (nextCsv != null) {
+            submitVars.put("_flowkit_next_assignees", nextCsv);
+        }
+        gw.complete(taskId, username, submitVars);
         if (customForms.isCustom(snap)) {
             String bk = customForms.resolveBusinessKey(engine, pid);
             customForms.afterComplete(snap, username, pid, bk, actId, variables);
@@ -231,6 +244,31 @@ public class TaskService {
     }
 
     public JsonNode rawTasks(String engine, String processInstanceId) { return gateway(engine).tasksOf(processInstanceId); }
+
+    /** 查询指定实例当前所有在办任务（供实例运维抽屉查看并按需转办/改派处理人）。 */
+    public List<Map<String, Object>> activeTasksOf(String engine, String processInstanceId) {
+        Map<String, Map<String, Object>> acc = new LinkedHashMap<>();
+        collect(acc, engine, gateway(engine).tasksOf(processInstanceId));
+        return new ArrayList<>(acc.values());
+    }
+
+    private static String normalizeAssigneesCsv(Object raw) {
+        if (raw == null) return null;
+        List<String> tokens = new ArrayList<>();
+        if (raw instanceof java.util.Collection<?> col) {
+            for (Object item : col) {
+                if (item == null) continue;
+                String s = String.valueOf(item).trim();
+                if (!s.isEmpty()) tokens.add(s);
+            }
+        } else {
+            for (String part : String.valueOf(raw).split(",")) {
+                String s = part.trim();
+                if (!s.isEmpty()) tokens.add(s);
+            }
+        }
+        return tokens.isEmpty() ? null : String.join(",", tokens);
+    }
 
     private EngineGateway gateway(String engine) {
         EngineGateway gw = gateways.get(engine);

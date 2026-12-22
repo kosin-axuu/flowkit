@@ -5,14 +5,14 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import {onBeforeUnmount, onMounted, ref, shallowRef, watch} from 'vue'
 import BpmnModeler from 'bpmn-js/lib/Modeler'
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
 import 'bpmn-js/dist/assets/bpmn-font/css/bpmn.css'
-import { ElMessage } from 'element-plus'
-import { ensureDiagram } from '@/utils/ensureDiagram'
-import { flowableModdle, camundaModdle } from './ffModdle'
+import {ElMessage} from 'element-plus'
+import {ensureDiagram} from '@/utils/ensureDiagram'
+import {flowableModdle, camundaModdle} from './ffModdle'
 
 /**
  * bpmn-js Modeler 封装（M8；M11 起 moddle 类型化，$attrs 只留旧图兜底）：
@@ -25,14 +25,19 @@ const emit = defineEmits(['selection', 'dirty'])
 const canvasRef = ref<HTMLElement>()
 const modeler = shallowRef<any>()
 
-function ns() { return props.engine === 'camunda' ? 'camunda' : 'flowable' }
+function ns() {
+  return props.engine === 'camunda' ? 'camunda' : 'flowable'
+}
 
 async function loadDiagram(rawXml?: string) {
   if (!modeler.value) return
   const xml = rawXml || (await import('@/utils/bpmXml')).diagramXml(props.engine)
   try {
     await modeler.value.importXML(ensureDiagram(xml))
-    try { modeler.value.get('canvas').zoom('fit-viewport', 'auto') } catch {}
+    try {
+      modeler.value.get('canvas').zoom('fit-viewport', 'auto')
+    } catch {
+    }
   } catch (e: any) {
     ElMessage.error('流程导入失败：' + e.message)
   }
@@ -40,9 +45,9 @@ async function loadDiagram(rawXml?: string) {
 
 onMounted(async () => {
   const moddleExtensions: Record<string, any> = props.engine === 'camunda'
-    ? { camunda: camundaModdle }
-    : { flowable: flowableModdle }
-  modeler.value = new BpmnModeler({ container: canvasRef.value, moddleExtensions })
+      ? {camunda: camundaModdle}
+      : {flowable: flowableModdle}
+  modeler.value = new BpmnModeler({container: canvasRef.value, moddleExtensions})
   await loadDiagram(props.xml)
   modeler.value.get('eventBus').on('selection.changed', (e: any) => {
     const el = e.newSelection && e.newSelection.length === 1 ? e.newSelection[0] : null
@@ -102,18 +107,24 @@ async function addUrge(elId: string, cycle: string) {
   const existing = m.get('elementRegistry').get(elId + '_urge')
   const b = el.businessObject.di.bounds
   if (!existing) {
-    const ev = moddle.create('bpmn:TimerEventDefinition', { timeCycle: moddle.create('bpmn:FormalExpression', { body: cycle }) })
-    const be = ef.createShape({ type: 'bpmn:BoundaryEvent', eventDefinitions: [ev], isInterrupting: false })
+    const ev = moddle.create('bpmn:TimerEventDefinition', {timeCycle: moddle.create('bpmn:FormalExpression', {body: cycle})})
+    const be = ef.createShape({type: 'bpmn:BoundaryEvent', eventDefinitions: [ev], isInterrupting: false})
     const timer = modeling.attachEvent(el, be)
-    modeling.updateProperties(timer, { id: elId + '_urge', name: '催办' })
-    const svc = modeling.createShape({ type: 'bpmn:ServiceTask' }, { x: b.x + b.width + 240, y: b.y + b.height + 110 }, el.parent)
-    modeling.updateProperties(svc, { name: '超时通知' })
-    ;modeling.updateProperties(svc, { [q + ':delegateExpression']: '${fkTimeoutNotifyDelegate}' }) // M11 moddle 类型化直写（原 $attrs 手工合并退役）
-    const end = modeling.createShape({ type: 'bpmn:EndEvent' }, { x: b.x + b.width + 460, y: b.y + b.height + 110 }, el.parent)
+    modeling.updateProperties(timer, {id: elId + '_urge', name: '催办'})
+    const svc = modeling.createShape({type: 'bpmn:ServiceTask'}, {
+      x: b.x + b.width + 240,
+      y: b.y + b.height + 110
+    }, el.parent)
+    modeling.updateProperties(svc, {name: '超时通知'})
+    ;modeling.updateProperties(svc, {[q + ':delegateExpression']: '${fkTimeoutNotifyDelegate}'}) // M11 moddle 类型化直写（原 $attrs 手工合并退役）
+    const end = modeling.createShape({type: 'bpmn:EndEvent'}, {
+      x: b.x + b.width + 460,
+      y: b.y + b.height + 110
+    }, el.parent)
     modeling.connect(timer, svc)
     modeling.connect(svc, end)
   } else {
-    existing.businessObject.eventDefinitions[0].timeCycle = moddle.create('bpmn:FormalExpression', { body: cycle })
+    existing.businessObject.eventDefinitions[0].timeCycle = moddle.create('bpmn:FormalExpression', {body: cycle})
     modeling.updateProperties(existing, {})
   }
   emit('dirty')
@@ -121,15 +132,26 @@ async function addUrge(elId: string, cycle: string) {
 }
 
 async function getXml(): Promise<string> {
-  const { xml } = await modeler.value!.saveXML({ format: true })
+  const {xml} = await modeler.value!.saveXML({format: true})
   return xml
 }
-async function setXml(xml: string) { await loadDiagram(xml) }
 
-defineExpose({ applyProps, addUrge, getXml, setXml, ns })
+async function setXml(xml: string) {
+  await loadDiagram(xml)
+}
+
+defineExpose({applyProps, addUrge, getXml, setXml, ns})
 </script>
 
 <style scoped>
-.canvas-wrap { height: 100%; position: relative; background: var(--color-surface-soft); }
-.canvas { height: 100%; width: 100%; }
+.canvas-wrap {
+  height: 100%;
+  position: relative;
+  background: var(--color-surface-soft);
+}
+
+.canvas {
+  height: 100%;
+  width: 100%;
+}
 </style>

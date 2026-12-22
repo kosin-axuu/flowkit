@@ -29,12 +29,11 @@ public class HistoryCleanupJob {
     private final BpmHookLogMapper hookLogMapper;
     private final BpmDeferredAssignMapper deferredMapper;
     private final BpmCCRecordMapper ccMapper;
-    private final cn.axuu.flowkit.admin.system.mapper.AdminSyncTaskMapper syncTaskMapper;
 
     public HistoryCleanupJob(AdminProperties props, BpmHookLogMapper hookLogMapper, BpmDeferredAssignMapper deferredMapper,
-                             BpmCCRecordMapper ccMapper, cn.axuu.flowkit.admin.system.mapper.AdminSyncTaskMapper syncTaskMapper) {
+                             BpmCCRecordMapper ccMapper) {
         this.props = props; this.hookLogMapper = hookLogMapper; this.deferredMapper = deferredMapper;
-        this.ccMapper = ccMapper; this.syncTaskMapper = syncTaskMapper;
+        this.ccMapper = ccMapper;
     }
 
     @Scheduled(cron = "0 30 3 * * ?")
@@ -53,8 +52,6 @@ public class HistoryCleanupJob {
                 .ne("status", "PENDING").lt("created_at", LocalDateTime.now().minusDays(c.getDeferredDays()))));
         out.put("ccRead", ccMapper.delete(new QueryWrapper<BpmCCRecord>()
                 .eq("read_flag", 1).lt("created_at", LocalDateTime.now().minusDays(c.getCcReadDays()))));
-        out.put("syncTask", syncTaskMapper.delete(new QueryWrapper<cn.axuu.flowkit.admin.system.entity.AdminSyncTask>()
-                .eq("status", "SUCCESS").lt("created_at", LocalDateTime.now().minusDays(c.getSyncDays()))));
         return out;
     }
 }

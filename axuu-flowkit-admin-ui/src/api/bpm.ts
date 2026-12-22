@@ -92,11 +92,14 @@ export const taskUnclaim = (engine: string, taskId: string) => http.post('/bpm/t
 export const taskTransfer = (engine: string, taskId: string, to: string) => http.post('/bpm/tasks/' + engine + '/' + taskId + '/transfer', {to}) as Promise<any>
 export const taskDelegate = (engine: string, taskId: string, to: string) => http.post('/bpm/tasks/' + engine + '/' + taskId + '/delegate', {to}) as Promise<any>
 export const taskResolve = (engine: string, taskId: string) => http.post('/bpm/tasks/' + engine + '/' + taskId + '/resolve') as Promise<any>
-export const taskComplete = (engine: string, taskId: string, message: string, variables?: any) =>
+export const taskComplete = (engine: string, taskId: string, message: string, variables?: any, nextAssignees?: string[]) =>
     http.post('/bpm/tasks/' + engine + '/' + taskId + '/complete', {
         message,
-        variables: variables || {}
+        variables: variables || {},
+        nextAssignees: nextAssignees && nextAssignees.length ? nextAssignees : undefined
     }) as Promise<any>
+export const instanceActiveTasks = (engine: string, pid: string) =>
+    http.get('/bpm/tasks/of/' + engine + '/' + encodeURIComponent(pid)) as Promise<any>
 export const taskReturnableNodes = (engine: string, taskId: string) =>
     http.get('/bpm/tasks/' + engine + '/' + encodeURIComponent(taskId) + '/returnable-nodes') as Promise<any>
 export const taskReturn = (engine: string, taskId: string, toKey: string, reason: string) =>

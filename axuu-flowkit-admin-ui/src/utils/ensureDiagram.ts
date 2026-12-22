@@ -16,16 +16,35 @@ const SKIP_TAGS = ['extensionElements', 'documentation', 'incoming', 'outgoing',
     'property', 'properties', 'dataObjectReference', 'dataStoreReference', 'textAnnotation', 'group']
 
 interface Pos {
-    x: number; y: number; w: number; h: number; expanded?: boolean
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    expanded?: boolean
 }
+
 interface Flow {
-    id: string; from: string; to: string
+    id: string;
+    from: string;
+    to: string
 }
+
 interface LayoutResult {
-    shapes: Map<string, Pos>; flows: Flow[]; width: number; height: number
+    shapes: Map<string, Pos>;
+    flows: Flow[];
+    width: number;
+    height: number
 }
+
 interface FNode {
-    id: string; tag: string; w: number; h: number; attached?: string; depth: number; row: number; subLayout?: LayoutResult
+    id: string;
+    tag: string;
+    w: number;
+    h: number;
+    attached?: string;
+    depth: number;
+    row: number;
+    subLayout?: LayoutResult
 }
 
 function sizeOf(tag: string): [number, number] | null {
@@ -141,7 +160,9 @@ function layoutContainer(container: Element, originX: number, originY: number): 
     let queue: string[] = []
     for (const n of nodes.values()) {
         if (n.tag === 'startEvent') {
-            queue.push(n.id); rank.set(n.id, 0); mainSet.add(n.id)
+            queue.push(n.id);
+            rank.set(n.id, 0);
+            mainSet.add(n.id)
         }
     }
     while (queue.length) {
@@ -149,7 +170,9 @@ function layoutContainer(container: Element, originX: number, originY: number): 
         for (const id of queue) {
             for (const t of adj.get(id) || []) {
                 if (!mainSet.has(t)) {
-                    mainSet.add(t); rank.set(t, (rank.get(id) || 0) + 1); next.push(t)
+                    mainSet.add(t);
+                    rank.set(t, (rank.get(id) || 0) + 1);
+                    next.push(t)
                 }
             }
         }
@@ -157,7 +180,10 @@ function layoutContainer(container: Element, originX: number, originY: number): 
     }
     if (!mainSet.size) {
         for (const n of nodes.values()) {
-            if (!isBoundary(n.id)) { mainSet.add(n.id); rank.set(n.id, 0) }
+            if (!isBoundary(n.id)) {
+                mainSet.add(n.id);
+                rank.set(n.id, 0)
+            }
         }
     }
     for (const n of nodes.values()) n.depth = rank.get(n.id) || 0
@@ -218,27 +244,43 @@ function layoutContainer(container: Element, originX: number, originY: number): 
     for (const list of cells.values()) {
         const r = list[0].row
         let sumH = 0
-        list.forEach((n, i) => { sumH += n.h + (i > 0 ? 30 : 0) })
+        list.forEach((n, i) => {
+            sumH += n.h + (i > 0 ? 30 : 0)
+        })
         rowH.set(r, Math.max(rowH.get(r) || 100, sumH))
     }
     const maxCol = Math.max(0, ...Array.from(colW.keys()))
     const maxRow = Math.max(0, ...Array.from(rowH.keys()))
     const colX = new Map<number, number>()
     let cx = originX
-    for (let c = 0; c <= maxCol; c++) { colX.set(c, cx); cx += (colW.get(c) || 100) + 70 }
+    for (let c = 0; c <= maxCol; c++) {
+        colX.set(c, cx);
+        cx += (colW.get(c) || 100) + 70
+    }
     const rowY = new Map<number, number>()
     let cy = originY
-    for (let r = 0; r <= maxRow; r++) { rowY.set(r, cy); cy += (rowH.get(r) || 100) + 70 }
+    for (let r = 0; r <= maxRow; r++) {
+        rowY.set(r, cy);
+        cy += (rowH.get(r) || 100) + 70
+    }
 
     const directPos = new Map<string, Pos>()
     for (const list of cells.values()) {
         const col = list[0].depth, row = list[0].row
         const cw = colW.get(col) || 100
         let totalH = 0
-        list.forEach((n, i) => { totalH += n.h + (i > 0 ? 30 : 0) })
+        list.forEach((n, i) => {
+            totalH += n.h + (i > 0 ? 30 : 0)
+        })
         let curY = (rowY.get(row) || originY) + Math.max(0, ((rowH.get(row) || 100) - totalH) / 2)
         for (const n of list) {
-            directPos.set(n.id, {x: (colX.get(col) || originX) + (cw - n.w) / 2, y: curY, w: n.w, h: n.h, expanded: !!n.subLayout})
+            directPos.set(n.id, {
+                x: (colX.get(col) || originX) + (cw - n.w) / 2,
+                y: curY,
+                w: n.w,
+                h: n.h,
+                expanded: !!n.subLayout
+            })
             curY += n.h + 30
         }
     }

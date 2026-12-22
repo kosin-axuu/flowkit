@@ -27,7 +27,9 @@ public class PasswordCrypto {
     private RSAPrivateKey privateKey;
     private String publicSpkiB64;
 
-    public PasswordCrypto(AdminProperties props) { this.props = props; }
+    public PasswordCrypto(AdminProperties props) {
+        this.props = props;
+    }
 
     @PostConstruct
     public void init() {
@@ -58,18 +60,29 @@ public class PasswordCrypto {
         }
     }
 
-    public boolean enforced() { return !"plain".equalsIgnoreCase(props.getSecurity().getLoginEncryption()); }
+    public boolean enforced() {
+        return !"plain".equalsIgnoreCase(props.getSecurity().getLoginEncryption());
+    }
 
-    /** 前端取公钥：SPKI DER 的 base64（WebCrypto importKey('spki') 直接可用）。 */
-    public String publicKeySpkiBase64() { return publicSpkiB64; }
+    /**
+     * 前端取公钥：SPKI DER 的 base64（WebCrypto importKey('spki') 直接可用）。
+     */
+    public String publicKeySpkiBase64() {
+        return publicSpkiB64;
+    }
 
-    /** 口令入站统一入口：rsa-oaep 模式下必须解出合法密文，明文/坏包一律业务拒绝。 */
+    /**
+     * 口令入站统一入口：rsa-oaep 模式下必须解出合法密文，明文/坏包一律业务拒绝。
+     */
     public String open(String value) {
         if (!enforced()) return value;
         if (value == null || value.isBlank()) throw new BizException("密码密文为空");
         byte[] ct;
-        try { ct = Base64.getDecoder().decode(value); }
-        catch (IllegalArgumentException e) { throw new BizException("密码必须经 RSA-OAEP(SHA-256) 加密传输，拒绝明文"); }
+        try {
+            ct = Base64.getDecoder().decode(value);
+        } catch (IllegalArgumentException e) {
+            throw new BizException("密码必须经 RSA-OAEP(SHA-256) 加密传输，拒绝明文");
+        }
         if (ct.length != privateKey.getModulus().bitLength() / 8)
             throw new BizException("密码必须经 RSA-OAEP(SHA-256) 加密传输，拒绝明文；若已是密文则公钥已轮换，请刷新页面重试");
         try {

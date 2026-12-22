@@ -56,6 +56,13 @@ public class TaskController {
         return ApiResponse.ok(service.started(p.username(), page, size));
     }
 
+    @GetMapping("/of/{engine}/{processInstanceId}")
+    @PreAuthorize("@perm.has('bpm:instance:list') or @perm.has('bpm:task:list')")
+    public ApiResponse<List<Map<String, Object>>> activeTasksOf(@PathVariable String engine,
+                                                                @PathVariable String processInstanceId) {
+        return ApiResponse.ok(service.activeTasksOf(engine, processInstanceId));
+    }
+
     @GetMapping("/{engine}/{taskId}")
     @PreAuthorize("@perm.has('bpm:task:list')")
     public ApiResponse<Map<String, Object>> detail(@PathVariable String engine, @PathVariable String taskId,
@@ -159,7 +166,8 @@ public class TaskController {
         String message = body == null ? null : (String) body.get("message");
         @SuppressWarnings("unchecked")
         Map<String, Object> vars = body == null ? Map.of() : (Map<String, Object>) body.getOrDefault("variables", Map.of());
-        service.complete(engine, taskId, p.username(), message, vars);
+        Object nextAssignees = body == null ? null : body.get("nextAssignees");
+        service.complete(engine, taskId, p.username(), message, vars, nextAssignees);
         return ApiResponse.ok(null);
     }
 }

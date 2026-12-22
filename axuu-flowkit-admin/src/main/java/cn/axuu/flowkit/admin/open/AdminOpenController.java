@@ -319,14 +319,14 @@ public class AdminOpenController {
 
     @Operation(summary = "查询引擎身份模式配置", description = "转发至目标引擎 GET /api/open/admin/org/config。")
     @GetMapping("/org/config")
-    @PreAuthorize("@perm.has('system:access:list')")
+    @PreAuthorize("@perm.has('system:access:list') or @perm.has('bpm:task:list') or @perm.has('bpm:task:handle') or @perm.has('bpm:instance:list') or @perm.has('bpm:model:list')")
     public ApiResponse<JsonNode> orgConfig(@RequestParam(defaultValue = "flowable") String engine) {
         return ApiResponse.ok(forward(engine, "GET", "/api/open/admin/org/config", null, null));
     }
 
     @Operation(summary = "查询引擎部门列表", description = "转发至目标引擎 GET /api/open/admin/org/depts。")
     @GetMapping("/org/depts")
-    @PreAuthorize("@perm.has('system:access:list')")
+    @PreAuthorize("@perm.has('system:access:list') or @perm.has('bpm:model:list') or @perm.has('bpm:model:update') or @perm.has('bpm:task:list')")
     public ApiResponse<JsonNode> orgDepts(
             @RequestParam(defaultValue = "flowable") String engine,
             @RequestParam(required = false) String tenantId) {
@@ -359,7 +359,7 @@ public class AdminOpenController {
 
     @Operation(summary = "查询引擎人员列表", description = "转发至目标引擎 GET /api/open/admin/org/users。")
     @GetMapping("/org/users")
-    @PreAuthorize("@perm.has('system:access:list')")
+    @PreAuthorize("@perm.has('system:access:list') or @perm.has('bpm:task:list') or @perm.has('bpm:task:handle') or @perm.has('bpm:instance:list') or @perm.has('bpm:model:list') or @perm.has('bpm:model:update')")
     public ApiResponse<JsonNode> orgUsers(
             @RequestParam(defaultValue = "flowable") String engine,
             @RequestParam(required = false) String tenantId,
@@ -399,7 +399,7 @@ public class AdminOpenController {
 
     @Operation(summary = "查询引擎角色与数据权限列表", description = "转发至目标引擎 GET /api/open/admin/org/roles。")
     @GetMapping("/org/roles")
-    @PreAuthorize("@perm.has('system:access:list')")
+    @PreAuthorize("@perm.has('system:access:list') or @perm.has('bpm:model:list') or @perm.has('bpm:model:update') or @perm.has('bpm:task:list')")
     public ApiResponse<JsonNode> orgRoles(
             @RequestParam(defaultValue = "flowable") String engine,
             @RequestParam(required = false) String tenantId) {

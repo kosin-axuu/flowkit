@@ -3,7 +3,6 @@ package cn.axuu.flowkit.admin.system.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import cn.axuu.flowkit.admin.common.BizException;
 import cn.axuu.flowkit.admin.common.Constants;
-import cn.axuu.flowkit.admin.engine.OrgSyncService;
 import cn.axuu.flowkit.admin.system.dto.Reqs;
 import cn.axuu.flowkit.admin.system.entity.SysDept;
 import cn.axuu.flowkit.admin.system.entity.SysUser;
@@ -17,15 +16,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 部门树；同步为引擎组 dept-<id>（成员=该部门启用用户）。 */
+/** 管理台部门树（仅用于 Admin 后台组织管理，不同步至流程引擎）。 */
 @Service
 public class SysDeptService {
     private final SysDeptMapper deptMapper;
     private final SysUserMapper userMapper;
-    private final OrgSyncService sync;
 
-    public SysDeptService(SysDeptMapper deptMapper, SysUserMapper userMapper, OrgSyncService sync) {
-        this.deptMapper = deptMapper; this.userMapper = userMapper; this.sync = sync;
+    public SysDeptService(SysDeptMapper deptMapper, SysUserMapper userMapper) {
+        this.deptMapper = deptMapper; this.userMapper = userMapper;
     }
 
     public List<SysDept> tree() {
@@ -49,7 +47,6 @@ public class SysDeptService {
         d.setStatus(req.status() == null ? Constants.STATUS_ENABLED : req.status());
         d.setTenantId(req.tenantId() == null ? "" : req.tenantId());
         deptMapper.insert(d);
-        sync.deptGroupUpsert(d, List.of());
         return d;
     }
 
@@ -64,7 +61,6 @@ public class SysDeptService {
         if (req.status() != null) d.setStatus(req.status());
         if (req.tenantId() != null) d.setTenantId(req.tenantId());
         deptMapper.updateById(d);
-        sync.deptGroupUpsert(d, List.of());
     }
 
     @Transactional
@@ -74,6 +70,5 @@ public class SysDeptService {
         if (deptMapper.selectCount(new QueryWrapper<SysDept>().eq("parent_id", id)) > 0) throw new BizException("存在子部门，先处理下级");
         if (userMapper.selectCount(new QueryWrapper<SysUser>().eq("dept_id", id)) > 0) throw new BizException("部门下仍有用户，先迁移");
         deptMapper.deleteById(id);
-        sync.deptGroupDelete(id);
     }
 }

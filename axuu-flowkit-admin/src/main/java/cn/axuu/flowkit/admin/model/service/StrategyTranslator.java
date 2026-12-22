@@ -59,11 +59,11 @@ public class StrategyTranslator {
                 switch (strategy) {
                     case "ROLE" -> {
                         appendCsv(ut, ns, prefix + "candidateGroups", param);
-                        reports.add(new NodeReport(ut.getAttribute("id"), ut.getAttribute("name"), strategy, param, "EXPANDED", "角色组=引擎候选组（admin 已同步成员）"));
+                        reports.add(new NodeReport(ut.getAttribute("id"), ut.getAttribute("name"), strategy, param, "EXPANDED", "角色组=目标引擎角色编码（由引擎自治组织解析）"));
                     }
                     case "DEPT" -> {
                         appendCsv(ut, ns, prefix + "candidateGroups", Constants.GROUP_DEPT_PREFIX + param);
-                        reports.add(new NodeReport(ut.getAttribute("id"), ut.getAttribute("name"), strategy, param, "EXPANDED", "部门组 dept-<id>（admin 已同步成员）"));
+                        reports.add(new NodeReport(ut.getAttribute("id"), ut.getAttribute("name"), strategy, param, "EXPANDED", "部门组 dept-<部门编码>（由引擎自治组织解析）"));
                     }
                     case "USER" -> {
                         appendCsv(ut, ns, prefix + "candidateUsers", param);

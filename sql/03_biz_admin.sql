@@ -108,22 +108,6 @@ CREATE TABLE IF NOT EXISTS sys_role_menu (
   PRIMARY KEY (role_id, menu_id)
 );
 
-CREATE TABLE IF NOT EXISTS admin_sync_task (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  engine VARCHAR(16) NOT NULL COMMENT 'camunda/flowable',
-  entity_type VARCHAR(16) NOT NULL COMMENT 'user/group/membership',
-  entity_id VARCHAR(64) NOT NULL,
-  op VARCHAR(16) NOT NULL COMMENT 'upsert/delete',
-  payload JSON COMMENT '推送载荷',
-  status VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/SUCCESS/FAILED/DEAD',
-  retries INT NOT NULL DEFAULT 0,
-  last_error VARCHAR(512),
-  next_retry_at DATETIME,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  KEY idx_status_next (status, next_retry_at)
-);
-
 -- ============ M2/M3 流程定义域（ADR-0013） ============
 
 CREATE TABLE IF NOT EXISTS bpm_category (

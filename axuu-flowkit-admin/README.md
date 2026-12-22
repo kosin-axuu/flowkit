@@ -58,28 +58,21 @@ FlowKit 统一运行时流程管理平台后端（默认端口 **`:10083`**，�
 | `notify/NotifyChannel` | 通知通道扩展点抽象（`SITE` 站内信已内置，可扩展邮件 / 钉钉 / 企微等）。 |
 | `notify/MailNotifyChannel` | 邮件通知通道占位实现与配置开关（`flowkit.mail.enabled`）。 |
 
-### 引擎身份同步与开放接入代理（`engine` / `open`）
+### 开放接入与引擎自治组织代理（`open`）
 
 | 包 / 类名 | 职责与作用 |
 |---|---|
-| `engine/EngineIdentityClient` | 引擎身份 REST 同步抽象接口（用户、组与成员关系单向推送）。 |
-| `engine/CamundaIdentityClient` | Camunda 7 `/engine-rest/user`、`/group` 身份 REST 客户端。 |
-| `engine/FlowableIdentityClient` | Flowable 7 `/process-api/identity/users`、`/groups` 身份 REST 客户端。 |
-| `engine/OrgSyncService` | 组织主数据 → 双引擎身份投影装配器：将角色码与 `dept-<id>` 转为引擎候选组并计算成员差异。 |
-| `engine/Payloads` | 身份同步补偿任务 JSON 载荷定义。 |
-| `engine/SyncTaskService` | 异步补偿队列与 5 秒定时重试调度器：引擎短时不可用时将同步任务暂存 `admin_sync_task`，恢复后自动补齐。 |
-| `engine/SyncController` | 同步运维端点（查看补偿队列、手动重试、全量重放、双引擎身份回读校验）。 |
-| `open/AdminOpenController` | 开放接入管理代理端点（`/api/admin/open/**`）：将管理台前端的审批流绑定、申请/授权码管理、调用审计、实例回调重发请求加 HMAC-SHA256 签名转发至对应引擎的 `/api/open/admin/**`。 |
+| `open/AdminOpenController` | 开放接入与引擎组织代理端点（`/api/admin/open/**`）：将管理台前端的审批流绑定、申请/授权码管理、调用审计、实例回调重发，以及引擎自治组织（`/org/config`、`/org/depts`、`/org/users`、`/org/roles`、`/org/sync/{type}`）请求加 HMAC-SHA256 签名转发至对应引擎的 `/api/open/admin/**`；任务办理/改派/流程设计器选人亦通过该代理实时查询目标引擎，Admin 与引擎组织彻底解耦。 |
 
-### 组织架构与系统管理（`system/*`）
+### 管理台组织与系统管理（`system/*`）
 
 | 子包 | 类名与职责 |
 |---|---|
-| `system/controller` | `AuthController`（登录/公钥/当前用户信息/改密）、`UserController`（用户 CRUD 与启停）、`DeptController`（部门树 CRUD）、`RoleController`（角色与菜单/数据范围授权）、`CrudControllers`（岗位/菜单/租户三个薄 CRUD 控制器）、`NoticeController`（站内信消息中心）、`OperLogController`（操作日志分页）、`CleanupController`（超管手动触发历史表清理）。 |
-| `system/service` | `SysUserService`（用户维护并触发双引擎身份同步）、`SysDeptService`（部门树维护并同步 `dept-<id>` 组）、`SysRoleService`（角色维护、菜单授权并同步角色组）、`PlainCrudService`（岗位/菜单/租户纯本地 CRUD，不同步引擎）、`OperLogService`（操作日志写入与查询）。 |
+| `system/controller` | `AuthController`（登录/公钥/当前用户信息/改密）、`UserController`（管理台用户 CRUD 与启停）、`DeptController`（管理台部门树 CRUD）、`RoleController`（管理台角色与菜单权限）、`CrudControllers`（岗位/菜单/租户三个薄 CRUD 控制器）、`NoticeController`（站内信消息中心）、`OperLogController`（操作日志分页）、`CleanupController`（超管手动触发历史表清理）。 |
+| `system/service` | `SysUserService`、`SysDeptService`、`SysRoleService`、`PlainCrudService`（纯管理台本地 RBAC CRUD，不同步至流程引擎）、`OperLogService`（操作日志写入与查询）。 |
 | `system/dto` | `Reqs`（系统管理模块全部请求体 record 集合）。 |
-| `system/entity` | `SysUser`、`SysDept`、`SysPost`、`SysRole`、`SysMenu`、`SysTenant`、`SysUserRole`、`SysUserPost`、`SysRoleMenu`、`SysOperLog`、`SysNotifyMessage`、`SysNotifyTemplate`、`AdminSyncTask`（对应 `flowkit_admin` 组织与系统表）。 |
-| `system/mapper` | 对应上述 13 张实体的 MyBatis-Plus `BaseMapper` 接口。 |
+| `system/entity` | `SysUser`、`SysDept`、`SysPost`、`SysRole`、`SysMenu`、`SysTenant`、`SysUserRole`、`SysUserPost`、`SysRoleMenu`、`SysOperLog`、`SysNotifyMessage`、`SysNotifyTemplate`（对应 `flowkit_admin` 后台 RBAC 与系统表）。 |
+| `system/mapper` | 对应上述 12 张实体的 MyBatis-Plus `BaseMapper` 接口。 |
 
 ### 流程设计、工作台、实例运维与 BI（`model/*`）
 
