@@ -59,7 +59,7 @@ public final class OpenRequests {
             String reason,
             @Schema(description = "负责人账号（strict-identity=true 时须为引擎已存在用户）", example = "admin", requiredMode = Schema.RequiredMode.REQUIRED)
             String owner,
-            @Schema(description = "审批结果及默认业务办结回调地址（选填，仅支持 http:// 或 https://）", example = "http://localhost:8084/api/biz/hooks/flowkit")
+            @Schema(description = "审批结果及默认业务办结回调地址（选填，仅支持 http:// 或 https://）", example = "http://localhost:10084/api/biz/hooks/flowkit")
             String callbackUrl,
             @Schema(description = "目标环境", allowableValues = {"dev", "test", "prod"}, example = "dev", requiredMode = Schema.RequiredMode.REQUIRED)
             String env,
@@ -96,7 +96,7 @@ public final class OpenRequests {
             String processKey,
             @Schema(description = "业务单据号（用于后续按单号查询）", example = "LEAVE-1001", requiredMode = Schema.RequiredMode.REQUIRED)
             String businessKey,
-            @Schema(description = "本实例专属办结回调地址（选填，http/https；不传则继承授权默认回调地址）", example = "http://localhost:8084/api/biz/hooks/flowkit")
+            @Schema(description = "本实例专属办结回调地址（选填，http/https；不传则继承授权默认回调地址）", example = "http://localhost:10084/api/biz/hooks/flowkit")
             String callbackUrl,
             @Schema(description = "初始流程变量键值对（选填）", example = "{\"days\":3,\"reason\":\"年假\"}")
             Map<String, Object> variables,

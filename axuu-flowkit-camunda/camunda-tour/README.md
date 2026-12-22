@@ -124,35 +124,35 @@ flowchart TD
 
 ```bash
 # 0. 查看场景说明与全部接口路由
-curl http://localhost:8081/api/tour/showcase/overview
+curl http://localhost:10081/api/tour/showcase/overview
 
 # 路径 A：重大采购主干 + 非中断合规抽查 + ReceiveTask 打款唤醒
-curl -X POST http://localhost:8081/api/tour/showcase/start \
+curl -X POST http://localhost:10081/api/tour/showcase/start \
   -H "Content-Type: application/json" -d '{"amount":800000,"reviewers":["zhang","li"]}'
 # 触发非中断合规抽查信号（主干待办不受影响）
-curl -X POST http://localhost:8081/api/tour/showcase/{pid}/audit-signal
+curl -X POST http://localhost:10081/api/tour/showcase/{pid}/audit-signal
 # 逐个办理会签与法务任务（传入 approved=true）
-curl -X POST http://localhost:8081/api/tour/showcase/{pid}/complete-task \
+curl -X POST http://localhost:10081/api/tour/showcase/{pid}/complete-task \
   -H "Content-Type: application/json" -d '{"approved":true}'
 # 外部 ERP 打款回调唤醒 ReceiveTask（传 triggerError=false 正常归档）
-curl -X POST http://localhost:8081/api/tour/showcase/{pid}/payment-callback \
+curl -X POST http://localhost:10081/api/tour/showcase/{pid}/payment-callback \
   -H "Content-Type: application/json" -d '{"triggerError":false}'
 
 # 路径 B：小额快速通道 + 入账错误自动补偿回滚（amount=80000，回调传 triggerError=true）
-curl -X POST http://localhost:8081/api/tour/showcase/start \
+curl -X POST http://localhost:10081/api/tour/showcase/start \
   -H "Content-Type: application/json" -d '{"amount":80000}'
-curl -X POST http://localhost:8081/api/tour/showcase/{pid}/complete-task \
+curl -X POST http://localhost:10081/api/tour/showcase/{pid}/complete-task \
   -H "Content-Type: application/json" -d '{"approved":true}'
-curl -X POST http://localhost:8081/api/tour/showcase/{pid}/payment-callback \
+curl -X POST http://localhost:10081/api/tour/showcase/{pid}/payment-callback \
   -H "Content-Type: application/json" -d '{"triggerError":true}'
 
 # 路径 C：重大采购中途外部消息紧急撤单
-curl -X POST http://localhost:8081/api/tour/showcase/{pid}/cancel-message
+curl -X POST http://localhost:10081/api/tour/showcase/{pid}/cancel-message
 
 # 路径 D：Camunda 独有条件边界风控熔断（写入 riskAlert=true 立即中断子流程）
-curl -X POST http://localhost:8081/api/tour/showcase/{pid}/risk-alert
+curl -X POST http://localhost:10081/api/tour/showcase/{pid}/risk-alert
 
 # 路径 E：一票否决（办理任一审批任务传 approved=false，触发 TerminateEndEvent 立刻终止）
-curl -X POST http://localhost:8081/api/tour/showcase/{pid}/complete-task \
+curl -X POST http://localhost:10081/api/tour/showcase/{pid}/complete-task \
   -H "Content-Type: application/json" -d '{"approved":false}'
 ```

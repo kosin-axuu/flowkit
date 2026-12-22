@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConfigurationProperties(prefix = "flowkit.bridge")
 public class FkBridgeProperties {
-    private String adminBaseUrl = "http://localhost:8083";
+    private String adminBaseUrl = "http://localhost:10083";
     private String hookSecret = ""; // M21：出厂弱密钥移除，必须经 yml/环境变量配置
 
     @jakarta.annotation.PostConstruct

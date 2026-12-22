@@ -1,5 +1,5 @@
 server:
-  port: 8081
+  port: 10081
 
 spring:
   application:
@@ -18,8 +18,8 @@ spring:
       transaction-isolation: TRANSACTION_READ_COMMITTED   # Camunda 强制要求 READ_COMMITTED（否则 ENGINE-12019），MySQL 默认是 REPEATABLE_READ
 
 # Camunda starter 的前缀是 camunda.bpm.*（写成 camunda.* 会被静默忽略，本轮实测纠正）
-# 官方 Webapps（Cockpit / Tasklist / Admin）：http://localhost:8081/camunda  账号 demo / demo
-# 官方 REST：http://localhost:8081/engine-rest
+# 官方 Webapps（Cockpit / Tasklist / Admin）：http://localhost:10081/camunda  账号 demo / demo
+# 官方 REST：http://localhost:10081/engine-rest
 camunda:
   bpm:
     auto-deployment-enabled: false   # 关掉 starter 的 classpath* 自动扫描：定义统一由 DeploymentInitializer 显式部署（可控制顺序、租户、重复过滤与迁移第二版）
@@ -73,9 +73,9 @@ flowkit:
       sync-native-identity: ${FLOWKIT_OPEN_IDENTITY_SYNC_NATIVE:true}
   bridge:
     # 管理端基址
-    admin-base-url: ${FF_ADMIN_URL:http://localhost:8083}
+    admin-base-url: ${FF_ADMIN_URL:http://localhost:10083}
     # 与管理端共享的 HMAC-SHA256 签名密钥
-    hook-secret: ${HOOK_SECRET:change-me-in-production-hook-secret}
+    hook-secret: ${HOOK_SECRET:axvxaSksJcwzNljxD3rMNjbaMWEuxEoRUiHHCDJn0ao=}
   tour:
     init-enabled: true
 

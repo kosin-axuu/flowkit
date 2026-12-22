@@ -29,8 +29,11 @@ public class OrgSyncService {
 
     public OrgSyncService(SysUserMapper userMapper, SysUserRoleMapper userRoleMapper, SysRoleMapper roleMapper,
                           SysDeptMapper deptMapper, SyncTaskService queue) {
-        this.userMapper = userMapper; this.userRoleMapper = userRoleMapper; this.roleMapper = roleMapper;
-        this.deptMapper = deptMapper; this.queue = queue;
+        this.userMapper = userMapper;
+        this.userRoleMapper = userRoleMapper;
+        this.roleMapper = roleMapper;
+        this.deptMapper = deptMapper;
+        this.queue = queue;
     }
 
     public List<String> groupsOfUser(SysUser u) {
@@ -43,9 +46,14 @@ public class OrgSyncService {
         return groups;
     }
 
-    /** 用户 upsert（禁用直接删；启用推全量组）。组任务排在用户任务后，FIFO 消费保证解析顺序。 */
+    /**
+     * 用户 upsert（禁用直接删；启用推全量组）。组任务排在用户任务后，FIFO 消费保证解析顺序。
+     */
     public void userUpsert(SysUser u) {
-        if (!Constants.STATUS_ENABLED.equals(u.getStatus())) { userDelete(u.getUsername()); return; }
+        if (!Constants.STATUS_ENABLED.equals(u.getStatus())) {
+            userDelete(u.getUsername());
+            return;
+        }
         queue.enqueueAllEngines(Constants.ENTITY_USER, u.getUsername(), Constants.OP_UPSERT,
                 new Payloads.UserPayload(u.getUsername(), u.getNickname(), u.getEmail(), groupsOfUser(u)));
     }
@@ -66,15 +74,21 @@ public class OrgSyncService {
         return resolveUsernames(ids);
     }
 
-    /** 角色码作为引擎候选组（含成员增删 diff，removed 由调用方给旧成员）。 */
+    /**
+     * 角色码作为引擎候选组（含成员增删 diff，removed 由调用方给旧成员）。
+     */
     public void roleGroupUpsert(SysRole role, List<String> removed) {
         queue.enqueueAllEngines(Constants.ENTITY_GROUP, role.getCode(), Constants.OP_UPSERT,
                 new Payloads.GroupPayload(role.getCode(), role.getName(), usernamesOfRole(role.getId()), removed));
     }
 
-    public void roleGroupDelete(String code) { queue.enqueueAllEngines(Constants.ENTITY_GROUP, code, Constants.OP_DELETE, null); }
+    public void roleGroupDelete(String code) {
+        queue.enqueueAllEngines(Constants.ENTITY_GROUP, code, Constants.OP_DELETE, null);
+    }
 
-    /** 部门组 dept-<id>，成员=该部门启用用户。 */
+    /**
+     * 部门组 dept-<id>，成员=该部门启用用户。
+     */
     public void deptGroupUpsert(SysDept dept, List<String> removed) {
         queue.enqueueAllEngines(Constants.ENTITY_GROUP, Constants.GROUP_DEPT_PREFIX + dept.getId(), Constants.OP_UPSERT,
                 new Payloads.GroupPayload(Constants.GROUP_DEPT_PREFIX + dept.getId(), "部门-" + dept.getName(),
@@ -85,16 +99,29 @@ public class OrgSyncService {
         queue.enqueueAllEngines(Constants.ENTITY_GROUP, Constants.GROUP_DEPT_PREFIX + deptId, Constants.OP_DELETE, null);
     }
 
-    /** 全量重放（引擎库丢失/初装后的修复手段）。 */
+    /**
+     * 全量重放（引擎库丢失/初装后的修复手段）。
+     */
     public int replayAll() {
         int n = 0;
-        for (SysDept d : deptMapper.selectList(new QueryWrapper<SysDept>().eq("status", Constants.STATUS_ENABLED))) { deptGroupUpsert(d, List.of()); n++; }
-        for (SysRole r : roleMapper.selectList(new QueryWrapper<SysRole>().eq("status", Constants.STATUS_ENABLED))) { roleGroupUpsert(r, List.of()); n++; }
-        for (SysUser u : userMapper.selectList(new QueryWrapper<SysUser>().eq("status", Constants.STATUS_ENABLED))) { userUpsert(u); n++; }
+        for (SysDept d : deptMapper.selectList(new QueryWrapper<SysDept>().eq("status", Constants.STATUS_ENABLED))) {
+            deptGroupUpsert(d, List.of());
+            n++;
+        }
+        for (SysRole r : roleMapper.selectList(new QueryWrapper<SysRole>().eq("status", Constants.STATUS_ENABLED))) {
+            roleGroupUpsert(r, List.of());
+            n++;
+        }
+        for (SysUser u : userMapper.selectList(new QueryWrapper<SysUser>().eq("status", Constants.STATUS_ENABLED))) {
+            userUpsert(u);
+            n++;
+        }
         return n;
     }
 
-    private interface Collector { void run(Object ignored); }
+    private interface Collector {
+        void run(Object ignored);
+    }
 
     private List<String> usernamesOf(java.util.function.Consumer<List<Long>> fill) {
         List<Long> ids = new ArrayList<>();

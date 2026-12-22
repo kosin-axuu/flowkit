@@ -5,8 +5,8 @@
       <p class="desc">接入授权（发码 / 鉴权 / 回调）与租户管理（引擎原生 tenantId 隔离）统一入口；各引擎独立承接 /api/open/**</p>
     </div>
     <el-radio-group v-if="tab === 'access' || tab === 'engineOrg'" v-model="engine" @change="onEngineChange">
-      <el-radio-button value="flowable">Flowable (8082)</el-radio-button>
-      <el-radio-button value="camunda">Camunda (8081)</el-radio-button>
+      <el-radio-button value="flowable">Flowable (10082)</el-radio-button>
+      <el-radio-button value="camunda">Camunda (10081)</el-radio-button>
     </el-radio-group>
   </div>
 

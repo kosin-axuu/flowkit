@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 
-/** 仓房演示种子数据（原 flowable-boot 迁入 biz-example）。 */
+/** 仓房演示种子数据（原 flowable-boot 迁入 example）。 */
 @Component
 public class GrainSeedRunner implements ApplicationRunner {
     private final StorageHouseMapper houseMapper;

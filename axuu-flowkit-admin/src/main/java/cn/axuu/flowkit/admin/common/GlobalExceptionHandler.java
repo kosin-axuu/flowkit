@@ -25,13 +25,17 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(ApiResponse.error(msg));
     }
 
-    /** 权限不足透传 403（不能被兜底 500 吞掉）。 */
+    /**
+     * 权限不足透传 403（不能被兜底 500 吞掉）。
+     */
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
     public ResponseEntity<ApiResponse<Void>> denied(org.springframework.security.access.AccessDeniedException e) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error("权限不足"));
     }
 
-    /** 引擎 REST 非 2xx（M11 办理 500 实证）：转 400 友好文案，引擎原始 JSON 不再裸透给浏览器。 */
+    /**
+     * 引擎 REST 非 2xx（M11 办理 500 实证）：转 400 友好文案，引擎原始 JSON 不再裸透给浏览器。
+     */
     @ExceptionHandler(org.springframework.web.client.RestClientResponseException.class)
     public ResponseEntity<ApiResponse<Void>> engine(org.springframework.web.client.RestClientResponseException e) {
         String body = e.getResponseBodyAsString();
@@ -40,7 +44,9 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(ApiResponse.error("引擎返回异常(" + e.getStatusCode().value() + ")：" + brief));
     }
 
-    /** M21 一体化：静态资源未命中=真 404（Spring 3.2 的 NoResourceFoundException 不能被兜底转 500）。 */
+    /**
+     * M21 一体化：静态资源未命中=真 404（Spring 3.2 的 NoResourceFoundException 不能被兜底转 500）。
+     */
     @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
     public ResponseEntity<ApiResponse<Void>> noRes(org.springframework.web.servlet.resource.NoResourceFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error("资源不存在: " + e.getResourcePath()));

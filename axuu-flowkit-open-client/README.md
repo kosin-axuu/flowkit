@@ -1,7 +1,7 @@
 # axuu-flowkit-open-client
 
 零引擎依赖、零 Spring 依赖、零管理端依赖的 FlowKit 开放接口 Java 17 SDK。  
-仅依赖 `jackson-databind` 与 JDK 17 内置 `java.net.http.HttpClient`，同时兼容 **Flowable（`:8082`）** 与 **Camunda（`:8081`）** 单引擎直调。
+仅依赖 `jackson-databind` 与 JDK 17 内置 `java.net.http.HttpClient`，同时兼容 **Flowable（`:10082`）** 与 **Camunda（`:10081`）** 单引擎直调。
 
 > **分支兼容提示**：`master` 分支最低要求 JDK 17（使用 `java.net.http.HttpClient` 与 Java 17 `record`）；如外部业务系统运行在 JDK 8 环境，请切换至 `main` 分支构建 JDK 8+ 兼容版本。
 
@@ -10,7 +10,7 @@
 ## 1. 职责边界
 
 - **纯 HTTP 协议封装**：不引入 Spring、MyBatis 或任何 Camunda / Flowable 引擎 JAR，可直接嵌入任意 Java 应用或定时任务脚本；
-- **单引擎无感切换**：底层对接完全对称的 `/api/open/**` 与 `/api/open/admin/**` 契约，只需更换 `baseUrl`（`:8081` 或 `:8082`）即可无缝切换底层流程引擎；
+- **单引擎无感切换**：底层对接完全对称的 `/api/open/**` 与 `/api/open/admin/**` 契约，只需更换 `baseUrl`（`:10081` 或 `:10082`）即可无缝切换底层流程引擎；
 - **线程安全设计**：客户端实例内置连接池与只读配置，推荐注册为单例复用，每次调用显式传入业务操作人 `operator`。
 
 ---
@@ -62,7 +62,7 @@ Maven：
 
 | 参数 | 适用类 | 默认值 | 说明 |
 |---|---|---|---|
-| `baseUrl` | 两者 | 必填 | 目标单引擎根地址（如 `http://localhost:8082` 或 `http://localhost:8081`，不含 `/api/open`） |
+| `baseUrl` | 两者 | 必填 | 目标单引擎根地址（如 `http://localhost:10082` 或 `http://localhost:10081`，不含 `/api/open`） |
 | `authCode` | `FlowkitOpenClient` | 可空（仅申请时） | 授权码（`fk_<8位前缀>_<密钥>`），写入 `X-FK-App` 请求头 |
 | `client` | `FlowkitOpenClient` | `server` | 调用端标识（`web` / `app` / `server`），写入 `X-FK-Client` 请求头 |
 | `secret` | `FlowkitOpenAdminClient` | 必填 | 与目标引擎一致的 HMAC 密钥（取引擎 `flowkit.open.admin-secret` 或 `flowkit.bridge.hook-secret`） |
@@ -79,7 +79,7 @@ import cn.axuu.flowkit.open.client.OpenModels.*;
 import java.util.Map;
 
 FlowkitOpenClient client = FlowkitOpenClient.builder()
-        .baseUrl("http://localhost:8082") // Flowable (:8082) 或 Camunda (:8081)
+        .baseUrl("http://localhost:10082") // Flowable (:10082) 或 Camunda (:10081)
         .authCode("fk_xxxxxxxx_yyyyyyyy")
         .client(OpenScopes.CLIENT_SERVER)
         .build();

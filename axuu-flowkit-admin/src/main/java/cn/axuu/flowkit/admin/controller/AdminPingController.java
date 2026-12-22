@@ -20,7 +20,7 @@ public class AdminPingController {
                 "phase", "M1-skeleton",
                 "time", OffsetDateTime.now().toString(),
                 "engines", Map.of(
-                        "camunda", "http://localhost:8081/engine-rest",
-                        "flowable", "http://localhost:8082(process-api/dmn-api/cmmn-api/idm-api)")));
+                        "camunda", "http://localhost:10081/engine-rest",
+                        "flowable", "http://localhost:10082(process-api/dmn-api/cmmn-api/idm-api)")));
     }
 }

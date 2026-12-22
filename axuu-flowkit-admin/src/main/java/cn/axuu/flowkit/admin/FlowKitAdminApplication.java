@@ -7,7 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
  * axuu-flowkit-admin：运行时流程管理应用（ADR-0011）。
- * 只扫自己的包；对两个引擎应用仅通过官方 REST（:8081 /engine-rest、:8082 process-api 等）交互。
+ * 只扫自己的包；对两个引擎应用仅通过官方 REST（:10081 /engine-rest、:10082 process-api 等）交互。
  */
 @SpringBootApplication
 @EnableScheduling

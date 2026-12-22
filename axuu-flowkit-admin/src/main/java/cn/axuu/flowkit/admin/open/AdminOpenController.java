@@ -51,8 +51,8 @@ public class AdminOpenController {
     private final RestClient http;
 
     public AdminOpenController(
-            @Value("${flowkit.engines.camunda-base-url:http://localhost:8081/engine-rest}") String camundaRest,
-            @Value("${flowkit.engines.flowable-base-url:http://localhost:8082/process-api}") String flowableRest,
+            @Value("${flowkit.engines.camunda-base-url:http://localhost:10081/engine-rest}") String camundaRest,
+            @Value("${flowkit.engines.flowable-base-url:http://localhost:10082/process-api}") String flowableRest,
             @Value("${flowkit.hook-secret:}") String hookSecret,
             ObjectMapper json) {
         this.camundaRoot = stripSuffix(camundaRest, "/engine-rest");

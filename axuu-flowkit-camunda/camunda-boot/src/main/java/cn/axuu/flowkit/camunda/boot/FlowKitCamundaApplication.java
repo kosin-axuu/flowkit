@@ -4,7 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
- * flowkit · Camunda 纯引擎应用（业务案例已统一迁入 axuu-flowkit-biz-example）。
+ * flowkit · Camunda 纯引擎应用（业务案例已统一迁入 axuu-flowkit-example）。
  * 只扫描 cn.axuu.flowkit.camunda.*，与 Flowable 应用完全隔离（ADR-0005）。
  */
 @SpringBootApplication(scanBasePackages = "cn.axuu.flowkit.camunda")

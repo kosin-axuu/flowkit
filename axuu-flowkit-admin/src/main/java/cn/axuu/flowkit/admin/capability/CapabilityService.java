@@ -25,7 +25,8 @@ public class CapabilityService {
     private volatile Map<String, Boolean> probeResult = Map.of();
 
     public CapabilityService(List<CapabilityContributor> contributors, AdminProperties props) {
-        this.contributors = contributors; this.props = props;
+        this.contributors = contributors;
+        this.props = props;
     }
 
     public Map<String, List<Capability>> all() {
@@ -55,7 +56,8 @@ public class CapabilityService {
             Map<String, Boolean> m = new LinkedHashMap<>();
             m.put("flowable", reachable(props.getEngines().getFlowableBaseUrl() + "/runtime/tasks?maxResults=1"));
             m.put("camunda", reachable(props.getEngines().getCamundaBaseUrl() + "/task?maxResults=1"));
-            probeResult = m; probeAt = now;
+            probeResult = m;
+            probeAt = now;
         }
         return probeResult.getOrDefault(engine, false);
     }

@@ -1,13 +1,13 @@
 # axuu-flowkit-admin
 
-FlowKit 统一运行时流程管理平台后端（默认端口 **`:8083`**，数据库 `flowkit_admin`），遵循 [ADR-0011](../docs/adr/0011-axuu-flowkit-admin-as-standalone-third-app.md) 与 [ADR-0005](../docs/adr/0005-two-isolated-engine-apps-in-one-agg-repo.md)：**零 Camunda / Flowable JAR 依赖**，仅通过 HTTP（官方引擎 REST + HMAC `/api/open/admin/**`）编排单引擎或双引擎，同时接收引擎桥接回调（`/api/admin/hooks/**`）。
+FlowKit 统一运行时流程管理平台后端（默认端口 **`:10083`**，数据库 `flowkit_admin`），遵循 [ADR-0011](../docs/adr/0011-axuu-flowkit-admin-as-standalone-third-app.md) 与 [ADR-0005](../docs/adr/0005-two-isolated-engine-apps-in-one-agg-repo.md)：**零 Camunda / Flowable JAR 依赖**，仅通过 HTTP（官方引擎 REST + HMAC `/api/open/admin/**`）编排单引擎或双引擎，同时接收引擎桥接回调（`/api/admin/hooks/**`）。
 
 ---
 
 ## 1. 职责边界
 
 - **只负责运行时流程治理与编排**：流程模型草稿与校验部署、版本管理、动态表单与远程适配器、任务工作台、实例运维、流程 BI、组织主数据（唯一权威源，[ADR-0012](../docs/adr/0012-org-master-data-as-authority.md)）、RBAC 与正交数据权限、开放接入代理与租户注册；
-- **零引擎侵入与零业务域硬编码**：管理端宕机不影响引擎内已运行流程的推进；请假、立项、粮食等具体业务单据全部位于外部业务系统（示例见 `axuu-flowkit-biz-example`），平台仅认 `CUSTOM` 远程表单适配器 HTTP 契约（[ADR-0018](../docs/adr/0018-custom-form-remote-adapters.md)）。
+- **零引擎侵入与零业务域硬编码**：管理端宕机不影响引擎内已运行流程的推进；请假、立项、粮食等具体业务单据全部位于外部业务系统（示例见 `axuu-flowkit-example`），平台仅认 `CUSTOM` 远程表单适配器 HTTP 契约（[ADR-0018](../docs/adr/0018-custom-form-remote-adapters.md)）。
 
 ---
 
@@ -103,10 +103,10 @@ FlowKit 统一运行时流程管理平台后端（默认端口 **`:8083`**，数
 
 | 配置项 | 环境变量 | 默认值 | 说明 |
 |---|---|---|---|
-| `server.port` | — | `8083` | 服务端口 |
+| `server.port` | — | `10083` | 服务端口 |
 | `spring.datasource.*` | `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_USER` / `MYSQL_PASSWORD` | `localhost:3306/flowkit_admin` | 管理端数据库（表由 `sql/03_biz_admin.sql` 初始化） |
-| `flowkit.engines.camunda-base-url` | — | `http://localhost:8081/engine-rest` | Camunda 官方 REST 基址 |
-| `flowkit.engines.flowable-base-url` | — | `http://localhost:8082/process-api` | Flowable 官方 REST 基址 |
+| `flowkit.engines.camunda-base-url` | — | `http://localhost:10081/engine-rest` | Camunda 官方 REST 基址 |
+| `flowkit.engines.flowable-base-url` | — | `http://localhost:10082/process-api` | Flowable 官方 REST 基址 |
 | `flowkit.hook-secret` | `HOOK_SECRET` | 占位值（生产必改） | 引擎桥接回调与 `/api/open/admin/**` 代理共享 HMAC-SHA256 密钥 |
 | `flowkit.jwt.secret` / `expire-minutes` | `JWT_SECRET` | 占位值 / `720` | JWT 签名密钥（生产必改）与过期分钟数 |
 | `flowkit.security.login-encryption` | — | `rsa-oaep` | 口令传输加密模式（`rsa-oaep` 默认强制；`plain` 仅开发调试） |

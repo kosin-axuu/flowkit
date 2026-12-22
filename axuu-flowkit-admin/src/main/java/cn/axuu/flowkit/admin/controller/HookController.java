@@ -24,7 +24,9 @@ import java.util.Map;
 public class HookController {
     private final HookService service;
 
-    public HookController(HookService service) { this.service = service; }
+    public HookController(HookService service) {
+        this.service = service;
+    }
 
     @PostMapping("/timeout")
     public ApiResponse<Map<String, Object>> timeout(@RequestHeader(value = "X-FK-Timestamp", required = false) String ts,
@@ -42,7 +44,9 @@ public class HookController {
         return ApiResponse.ok(service.resolveAssignee(raw));
     }
 
-    /** 回调留痕查询（运维页/BI 数据源）。 */
+    /**
+     * 回调留痕查询（运维页/BI 数据源）。
+     */
     @GetMapping("/logs")
     @PreAuthorize("@perm.has('bpm:instance:list')")
     public ApiResponse<List<BpmHookLog>> logs(@RequestParam(required = false) String engine,

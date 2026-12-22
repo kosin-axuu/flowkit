@@ -17,10 +17,10 @@ import java.util.Map;
  */
 @Component
 public class FlowkitOpenClient {
-    @Value("${flowkit.open.camunda-base-url:http://localhost:8081}")
+    @Value("${flowkit.open.camunda-base-url:http://localhost:10081}")
     private String camundaBaseUrl;
 
-    @Value("${flowkit.open.flowable-base-url:http://localhost:8082}")
+    @Value("${flowkit.open.flowable-base-url:http://localhost:10082}")
     private String flowableBaseUrl;
 
     @Value("${flowkit.open.auth-code:}")
@@ -29,7 +29,7 @@ public class FlowkitOpenClient {
     @Value("${flowkit.open.client:server}")
     private String defaultClient;
 
-    @Value("${flowkit.open.callback-url:http://localhost:8084/api/biz/hooks/flowkit}")
+    @Value("${flowkit.open.callback-url:http://localhost:10084/api/biz/hooks/flowkit}")
     private String defaultCallbackUrl;
 
     private final ObjectMapper json;

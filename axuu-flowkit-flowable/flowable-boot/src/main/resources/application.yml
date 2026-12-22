@@ -1,5 +1,5 @@
 server:
-  port: 8082
+  port: 10082
 
 spring:
   application:
@@ -50,8 +50,8 @@ flowkit:
       # 是否自动将 open_org_user / open_org_role 投影至引擎原生 ACT_ID_* 表
       sync-native-identity: ${FLOWKIT_OPEN_IDENTITY_SYNC_NATIVE:true}
   bridge:
-    admin-base-url: ${FF_ADMIN_URL:http://localhost:8083}
-    hook-secret: ${HOOK_SECRET:change-me-in-production-hook-secret}
+    admin-base-url: ${FF_ADMIN_URL:http://localhost:10083}
+    hook-secret: ${HOOK_SECRET:axvxaSksJcwzNljxD3rMNjbaMWEuxEoRUiHHCDJn0ao=}
 
 springdoc:
   swagger-ui:

@@ -1,7 +1,7 @@
 <template>
   <div class="ff-head">
     <div><h2>表单适配器</h2>
-      <p class="desc">CUSTOM 远程业务表单登记 · 业务案例在 axuu-flowkit-biz-example，平台只认 HTTP 契约</p></div>
+      <p class="desc">CUSTOM 远程业务表单登记 · 业务案例在 axuu-flowkit-example，平台只认 HTTP 契约</p></div>
     <div class="spacer"/>
   </div>
   <div class="page-card">
@@ -49,7 +49,7 @@
         <el-input v-model="form.name"/>
       </el-form-item>
       <el-form-item label="Base URL" required>
-        <el-input v-model="form.baseUrl" placeholder="http://localhost:8084"/>
+        <el-input v-model="form.baseUrl" placeholder="http://localhost:10084"/>
       </el-form-item>
       <el-form-item label="HMAC 密钥">
         <el-input v-model="form.hmacSecret" placeholder="空=不验签" show-password/>
@@ -123,7 +123,7 @@ function open(row?: any) {
     id: 0,
     code: '',
     name: '',
-    baseUrl: 'http://localhost:8084',
+    baseUrl: 'http://localhost:10084',
     hmacSecret: '',
     timeoutMs: 8000,
     status: S_ON,

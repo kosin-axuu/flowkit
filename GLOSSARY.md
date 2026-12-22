@@ -167,6 +167,6 @@ _Avoid_: 在线流程、新流程
 **CUSTOM 表单 / 表单适配器**:
 `form_type=CUSTOM` 时，admin 按 `bpm_form_adapter` 登记的远程 HTTP 契约拉发起/办理表单并回调业务系统落单；平台不内嵌业务域（ADR-0018）。
 
-**业务案例（axuu-flowkit-biz-example）**:
+**业务案例（axuu-flowkit-example）**:
 目标态演示业务线统一落点：请假适配器、立项审批域、粮食轮转域等；与 admin 零坐标依赖，经适配器挂工作台。
 _Avoid_: 把业务域写进 admin

@@ -6,8 +6,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
 @MapperScan("cn.axuu.flowkit.example.**.mapper")
-public class FlowKitBizExampleApplication {
+public class FlowKitExampleApplication {
     public static void main(String[] args) {
-        SpringApplication.run(FlowKitBizExampleApplication.class, args);
+        SpringApplication.run(FlowKitExampleApplication.class, args);
     }
 }

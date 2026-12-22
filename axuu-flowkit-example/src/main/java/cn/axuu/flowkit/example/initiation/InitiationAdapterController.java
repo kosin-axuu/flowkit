@@ -1,10 +1,10 @@
-package cn.axuu.flowkit.example.grain;
+package cn.axuu.flowkit.example.initiation;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import cn.axuu.flowkit.example.common.AdapterAuth;
-import cn.axuu.flowkit.example.grain.entity.GrainReceipt;
-import cn.axuu.flowkit.example.grain.mapper.GrainReceiptMapper;
+import cn.axuu.flowkit.example.initiation.entity.ProjInitiation;
+import cn.axuu.flowkit.example.initiation.mapper.ProjInitiationMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,17 +23,17 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 粮食轮转域（入库单）CUSTOM 表单适配器（ADR-0018）：
- * 在 admin 登记 code=grain、base_url=http://localhost:8084/grain 即可挂工作台。
+ * 立项审批域 CUSTOM 表单适配器（ADR-0018）：
+ * 在 admin 登记 code=initiation、base_url=http://localhost:10084/initiation 即可挂工作台。
  */
 @RestController
-@RequestMapping("/grain/ff-adapter")
-public class GrainAdapterController {
+@RequestMapping("/initiation/ff-adapter")
+public class InitiationAdapterController {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private final GrainReceiptMapper mapper;
+    private final ProjInitiationMapper mapper;
     private final AdapterAuth auth;
 
-    public GrainAdapterController(GrainReceiptMapper mapper, AdapterAuth auth) {
+    public InitiationAdapterController(ProjInitiationMapper mapper, AdapterAuth auth) {
         this.mapper = mapper;
         this.auth = auth;
     }
@@ -44,15 +44,13 @@ public class GrainAdapterController {
                                          @RequestHeader(value = "X-FK-User", required = false) String user) {
         auth.verify(ts, sig, "");
         Map<String, Object> defaults = new LinkedHashMap<>();
-        defaults.put("plateNo", "豫A88888");
-        defaults.put("variety", "WHEAT");
-        defaults.put("grade", "1");
-        defaults.put("houseCode", "H1");
-        defaults.put("grossWeight", 45.0);
-        defaults.put("tareWeight", 15.0);
-        defaults.put("moisture", 12.2);
-        defaults.put("impurity", 0.8);
-        defaults.put("foodSafety", "PASS");
+        defaults.put("projectName", "");
+        defaults.put("projectType", "NORMAL");
+        defaults.put("amount", 100000);
+        defaults.put("department", "研发部");
+        defaults.put("packed", false);
+        defaults.put("hoursPlan", 200);
+        defaults.put("budgetTotal", 50000);
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("fields", startFields());
         resp.put("defaults", defaults);
@@ -69,46 +67,40 @@ public class GrainAdapterController {
         if (body == null) body = Map.of();
         @SuppressWarnings("unchecked")
         Map<String, Object> form = body.get("form") instanceof Map ? (Map<String, Object>) body.get("form") : body;
-        String plateNo = str(form.get("plateNo"), "");
-        if (plateNo.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "plateNo required");
-        BigDecimal gross = dec(form.get("grossWeight"), BigDecimal.ZERO);
-        BigDecimal tare = dec(form.get("tareWeight"), BigDecimal.ZERO);
-        BigDecimal net = gross.subtract(tare).max(BigDecimal.ZERO);
-        BigDecimal moisture = dec(form.get("moisture"), BigDecimal.ZERO);
-        BigDecimal impurity = dec(form.get("impurity"), BigDecimal.ZERO);
-        String foodSafety = str(form.get("foodSafety"), "PASS");
-        String judgement = judge(moisture, impurity, foodSafety);
+        String name = str(form.get("projectName"), "");
+        if (name.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "projectName required");
+        BigDecimal amount = dec(form.get("amount"), BigDecimal.ZERO);
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "amount must be > 0");
+        String type = str(form.get("projectType"), "NORMAL");
+        String dept = str(form.get("department"), "研发部");
+        boolean packed = bool(form.get("packed"));
+        BigDecimal hoursPlan = dec(form.get("hoursPlan"), BigDecimal.ZERO);
+        BigDecimal budgetTotal = dec(form.get("budgetTotal"), BigDecimal.ZERO);
 
         String bk = str(body.get("businessKey"), null);
-        if (bk == null) bk = "GRAIN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        if (bk == null) bk = "INIT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
 
-        GrainReceipt row = new GrainReceipt();
+        ProjInitiation row = new ProjInitiation();
         row.setBusinessKey(bk);
-        row.setPlateNo(plateNo);
-        row.setVariety(str(form.get("variety"), "WHEAT"));
-        row.setGrade(str(form.get("grade"), "1"));
-        row.setCarrier(str(form.get("carrier"), ""));
-        row.setHouseCode(str(form.get("houseCode"), "H1"));
-        row.setGrossWeight(gross);
-        row.setTareWeight(tare);
-        row.setNetWeight(net);
-        row.setMoisture(moisture);
-        row.setImpurity(impurity);
-        row.setFoodSafety(foodSafety);
-        row.setJudgement(judgement);
+        row.setProjectName(name);
+        row.setProjectType(type);
+        row.setAmount(amount);
+        row.setDepartment(dept);
         row.setApplicant(user == null ? "unknown" : user);
+        row.setPacked(packed ? 1 : 0);
+        row.setHoursPlan(hoursPlan);
+        row.setBudgetTotal(budgetTotal);
         row.setStatus("SUBMITTED");
         row.setEngine(str(body.get("engine"), null));
         mapper.insert(row);
 
         Map<String, Object> vars = new LinkedHashMap<>();
-        vars.put("receiptId", row.getId());
-        vars.put("plateNo", plateNo);
-        vars.put("variety", row.getVariety());
-        vars.put("houseCode", row.getHouseCode());
-        vars.put("netWeight", net.doubleValue());
-        vars.put("moisture", moisture.doubleValue());
-        vars.put("judgement", judgement);
+        vars.put("initiationId", row.getId());
+        vars.put("projectName", name);
+        vars.put("projectType", type);
+        vars.put("amount", amount.doubleValue());
+        vars.put("department", dept);
+        vars.put("packed", packed);
         vars.put("applicant", row.getApplicant());
 
         return Map.of("businessKey", bk, "variables", vars);
@@ -119,7 +111,7 @@ public class GrainAdapterController {
                                           @RequestHeader(value = "X-FK-Signature", required = false) String sig,
                                           @RequestBody Map<String, Object> body) {
         auth.verify(ts, sig, toJson(body));
-        GrainReceipt row = find(str(body.get("businessKey"), null), null);
+        ProjInitiation row = find(str(body.get("businessKey"), null), null);
         if (row != null) {
             row.setProcessInstanceId(str(body.get("processInstanceId"), null));
             row.setEngine(str(body.get("engine"), null));
@@ -135,21 +127,17 @@ public class GrainAdapterController {
                                         @RequestParam(required = false) String businessKey,
                                         @RequestParam(required = false) String processInstanceId) {
         auth.verify(ts, sig, "");
-        GrainReceipt row = find(businessKey, processInstanceId);
+        ProjInitiation row = find(businessKey, processInstanceId);
         Map<String, Object> values = new LinkedHashMap<>();
         if (row != null) {
             values.put("applicant", row.getApplicant());
-            values.put("plateNo", row.getPlateNo());
-            values.put("variety", row.getVariety());
-            values.put("grade", row.getGrade());
-            values.put("houseCode", row.getHouseCode());
-            values.put("grossWeight", row.getGrossWeight());
-            values.put("tareWeight", row.getTareWeight());
-            values.put("netWeight", row.getNetWeight());
-            values.put("moisture", row.getMoisture());
-            values.put("impurity", row.getImpurity());
-            values.put("foodSafety", row.getFoodSafety());
-            values.put("judgement", row.getJudgement());
+            values.put("projectName", row.getProjectName());
+            values.put("projectType", row.getProjectType());
+            values.put("amount", row.getAmount());
+            values.put("department", row.getDepartment());
+            values.put("packed", row.getPacked() != null && row.getPacked() == 1);
+            values.put("hoursPlan", row.getHoursPlan());
+            values.put("budgetTotal", row.getBudgetTotal());
             values.put("status", row.getStatus());
         }
         Map<String, Object> resp = new LinkedHashMap<>();
@@ -170,14 +158,13 @@ public class GrainAdapterController {
                 ? new LinkedHashMap<>((Map<String, Object>) body.get("variables"))
                 : new LinkedHashMap<>();
         if (vars.get("approved") == null) vars.put("approved", true);
-        GrainReceipt row = find(str(body.get("businessKey"), null), str(body.get("processInstanceId"), null));
+        ProjInitiation row = find(str(body.get("businessKey"), null), str(body.get("processInstanceId"), null));
         if (row != null) {
             boolean ok = !Boolean.FALSE.equals(vars.get("approved"));
             row.setApproved(ok ? 1 : 0);
             row.setStatus(ok ? "APPROVING" : "REJECTING");
             mapper.updateById(row);
-            vars.put("receiptId", row.getId());
-            vars.put("judgement", row.getJudgement());
+            vars.put("initiationId", row.getId());
         }
         vars.put("_adapter_handler", user);
         return Map.of("variables", vars);
@@ -188,7 +175,7 @@ public class GrainAdapterController {
                                              @RequestHeader(value = "X-FK-Signature", required = false) String sig,
                                              @RequestBody Map<String, Object> body) {
         auth.verify(ts, sig, toJson(body));
-        GrainReceipt row = find(str(body.get("businessKey"), null), str(body.get("processInstanceId"), null));
+        ProjInitiation row = find(str(body.get("businessKey"), null), str(body.get("processInstanceId"), null));
         if (row != null) {
             @SuppressWarnings("unchecked")
             Map<String, Object> vars = body.get("variables") instanceof Map ? (Map<String, Object>) body.get("variables") : Map.of();
@@ -200,44 +187,33 @@ public class GrainAdapterController {
         return Map.of("ok", true);
     }
 
-    static String judge(BigDecimal moisture, BigDecimal impurity, String foodSafety) {
-        if ("FAIL".equalsIgnoreCase(foodSafety)) return "REJECT";
-        if (moisture.compareTo(new BigDecimal("15.0")) > 0 || impurity.compareTo(new BigDecimal("3.0")) > 0) return "REJECT";
-        if (moisture.compareTo(new BigDecimal("12.5")) > 0 || impurity.compareTo(new BigDecimal("1.0")) > 0) return "DEDUCT";
-        return "PASS";
-    }
-
-    private GrainReceipt find(String bk, String pid) {
+    private ProjInitiation find(String bk, String pid) {
         if (bk != null && !bk.isBlank()) {
-            GrainReceipt r = mapper.selectOne(new QueryWrapper<GrainReceipt>().eq("business_key", bk));
+            ProjInitiation r = mapper.selectOne(new QueryWrapper<ProjInitiation>().eq("business_key", bk));
             if (r != null) return r;
         }
         if (pid != null && !pid.isBlank()) {
-            return mapper.selectOne(new QueryWrapper<GrainReceipt>().eq("process_instance_id", pid));
+            return mapper.selectOne(new QueryWrapper<ProjInitiation>().eq("process_instance_id", pid));
         }
         return null;
     }
 
     private static List<Map<String, Object>> startFields() {
         List<Map<String, Object>> list = new ArrayList<>();
-        list.add(field("plateNo", "车牌号", "string", null));
-        list.add(field("variety", "粮食品种", "select", List.of("WHEAT", "RICE", "MAIZE")));
-        list.add(field("grade", "等级", "select", List.of("1", "2", "3")));
-        list.add(field("houseCode", "目标仓号", "select", List.of("H1", "H2", "H3")));
-        list.add(field("grossWeight", "毛重(吨)", "number", null));
-        list.add(field("tareWeight", "皮重(吨)", "number", null));
-        list.add(field("moisture", "水分(%)", "number", null));
-        list.add(field("impurity", "杂质(%)", "number", null));
-        list.add(field("foodSafety", "食安快检", "select", List.of("PASS", "FAIL")));
+        list.add(field("projectName", "项目名称", "string", null));
+        list.add(field("projectType", "项目类型", "select", List.of("NORMAL", "ROTATION_REFORM", "DATA_PLATFORM")));
+        list.add(field("amount", "立项金额(元)", "number", null));
+        list.add(field("department", "申请部门", "string", null));
+        list.add(field("packed", "是否打包(含工时/人员预算)", "boolean", null));
+        list.add(field("hoursPlan", "计划工时(小时)", "number", null));
+        list.add(field("budgetTotal", "人员预算(元)", "number", null));
         return list;
     }
 
     private static List<Map<String, Object>> taskFields() {
         List<Map<String, Object>> list = new ArrayList<>();
-        list.add(field("applicant", "登记员", "string", null));
+        list.add(field("applicant", "申请人", "string", null));
         list.addAll(startFields());
-        list.add(field("netWeight", "净重(吨)", "number", null));
-        list.add(field("judgement", "质检判定", "string", null));
         list.add(field("status", "单据状态", "string", null));
         return list;
     }
@@ -260,6 +236,11 @@ public class GrainAdapterController {
     private static BigDecimal dec(Object o, BigDecimal def) {
         if (o == null) return def;
         try { return new BigDecimal(String.valueOf(o)); } catch (Exception e) { return def; }
+    }
+
+    private static boolean bool(Object o) {
+        if (o instanceof Boolean b) return b;
+        return "true".equalsIgnoreCase(String.valueOf(o)) || "1".equals(String.valueOf(o));
     }
 
     private static String toJson(Map<String, Object> body) {

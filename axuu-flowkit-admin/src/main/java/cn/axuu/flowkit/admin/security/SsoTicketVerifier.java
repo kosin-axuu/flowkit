@@ -6,6 +6,8 @@ package cn.axuu.flowkit.admin.security;
  * 且 flowkit.sso.enabled=true 即生效。本地账号映射规则：以票据 email/preferred_username 对齐 sys_user.username。
  */
 public interface SsoTicketVerifier {
-    /** 校验票据并返回已存在的本地账号主体；票据无效/账号未映射抛 BizException。 */
+    /**
+     * 校验票据并返回已存在的本地账号主体；票据无效/账号未映射抛 BizException。
+     */
     LoginPrincipal verify(String ticket);
 }

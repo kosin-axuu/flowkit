@@ -29,5 +29,5 @@ Flowable 侧引擎反向桥接模块（[ADR-0017](../../docs/adr/0017-candidate-
 
 | 配置项 | 环境变量 | 默认值 | 说明 |
 |---|---|---|---|
-| `flowkit.bridge.admin-base-url` | `FF_ADMIN_URL` | `http://localhost:8083` | `axuu-flowkit-admin` 管理端服务基址 |
+| `flowkit.bridge.admin-base-url` | `FF_ADMIN_URL` | `http://localhost:10083` | `axuu-flowkit-admin` 管理端服务基址 |
 | `flowkit.bridge.hook-secret` | `HOOK_SECRET` | 占位值（生产必改） | 与 `axuu-flowkit-admin` 保持一致的 HMAC-SHA256 共享密钥 |

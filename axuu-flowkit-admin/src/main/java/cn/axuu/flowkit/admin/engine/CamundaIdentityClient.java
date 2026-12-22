@@ -24,7 +24,10 @@ public class CamundaIdentityClient implements EngineIdentityClient {
         this.rest = RestClient.builder().baseUrl(props.getEngines().getCamundaBaseUrl()).build();
     }
 
-    @Override public String engine() { return Constants.ENGINE_CAMUNDA; }
+    @Override
+    public String engine() {
+        return Constants.ENGINE_CAMUNDA;
+    }
 
     @Override
     public void upsertUser(Payloads.UserPayload p) {
@@ -41,7 +44,10 @@ public class CamundaIdentityClient implements EngineIdentityClient {
         }
     }
 
-    @Override public void deleteUser(String username) { delete("/user/" + username); }
+    @Override
+    public void deleteUser(String username) {
+        delete("/user/" + username);
+    }
 
     @Override
     public void upsertGroup(Payloads.GroupPayload p) {
@@ -52,25 +58,42 @@ public class CamundaIdentityClient implements EngineIdentityClient {
         if (getJson("/group/" + p.id()) == null) {
             post("/group/create", body);
         } else {
-            try { put("/group/" + p.id(), body); } catch (RuntimeException ignore) { /* 改名同步尽力而为（7.24 该 PUT 在部分场景会 500），成员关系更重要 */ }
+            try {
+                put("/group/" + p.id(), body);
+            } catch (RuntimeException ignore) { /* 改名同步尽力而为（7.24 该 PUT 在部分场景会 500），成员关系更重要 */ }
         }
         // 7.24 实证：加成员是 PUT /group/{id}/members/{userId}（POST 会 405）
         if (p.members() != null) p.members().forEach(m -> putMember(p.id(), m));
         if (p.removed() != null) p.removed().forEach(m -> delete("/group/" + p.id() + "/members/" + m));
     }
 
-    @Override public void deleteGroup(String id) { delete("/group/" + id); }
+    @Override
+    public void deleteGroup(String id) {
+        delete("/group/" + id);
+    }
 
-    /** Camunda 7.24 实证（jar 内注解）：用户读取是 GET /user/{id}/profile，没有 GET /user/{id}。 */
-    @Override public JsonNode getUser(String username) { return getJson("/user/" + username + "/profile"); }
-    @Override public JsonNode getGroup(String id) { return getJson("/group/" + id); }
+    /**
+     * Camunda 7.24 实证（jar 内注解）：用户读取是 GET /user/{id}/profile，没有 GET /user/{id}。
+     */
+    @Override
+    public JsonNode getUser(String username) {
+        return getJson("/user/" + username + "/profile");
+    }
 
-    /** 7.24 实测：重复 PUT 成员 -> 500 ProcessEnginePersistenceException（不是 409）。
-     *  因此目标态=先 DELETE（404 容忍）再 PUT（净新增不会再撞键）。 */
+    @Override
+    public JsonNode getGroup(String id) {
+        return getJson("/group/" + id);
+    }
+
+    /**
+     * 7.24 实测：重复 PUT 成员 -> 500 ProcessEnginePersistenceException（不是 409）。
+     * 因此目标态=先 DELETE（404 容忍）再 PUT（净新增不会再撞键）。
+     */
     private void putMember(String gid, String uid) {
         delete("/group/" + gid + "/members/" + uid);
-        try { put("/group/" + gid + "/members/" + uid, null); }
-        catch (RestClientResponseException e) {
+        try {
+            put("/group/" + gid + "/members/" + uid, null);
+        } catch (RestClientResponseException e) {
             int s = e.getStatusCode().value();
             if (s == 404) throw e; // 目标用户还不存在：留待重试（顺序修复后正常不会再发生）
             throw e;
@@ -78,24 +101,31 @@ public class CamundaIdentityClient implements EngineIdentityClient {
     }
 
     private JsonNode getJson(String path) {
-        try { return rest.get().uri(path).retrieve().body(JsonNode.class); }
-        catch (RestClientResponseException e) {
+        try {
+            return rest.get().uri(path).retrieve().body(JsonNode.class);
+        } catch (RestClientResponseException e) {
             if (e.getStatusCode().value() == 404) return null;
             throw e;
         }
     }
+
     private void post(String path, Object body) {
         var spec = rest.post().uri(path);
         if (body != null) spec = spec.body(body);
         spec.retrieve().toBodilessEntity();
     }
+
     private void put(String path, Object body) {
         var spec = rest.put().uri(path);
         if (body != null) spec = spec.body(body);
         spec.retrieve().toBodilessEntity();
     }
+
     private void delete(String path) {
-        try { rest.delete().uri(path).retrieve().toBodilessEntity(); }
-        catch (RestClientResponseException e) { if (e.getStatusCode().value() != 404) throw e; }
+        try {
+            rest.delete().uri(path).retrieve().toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() != 404) throw e;
+        }
     }
 }

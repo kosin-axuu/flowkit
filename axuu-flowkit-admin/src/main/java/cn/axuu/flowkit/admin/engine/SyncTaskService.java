@@ -38,9 +38,18 @@ public class SyncTaskService {
         taskMapper.delete(new QueryWrapper<AdminSyncTask>()
                 .eq("engine", engine).eq("entity_type", entityType).eq("entity_id", entityId).eq("status", Constants.SYNC_PENDING));
         AdminSyncTask t = new AdminSyncTask();
-        t.setEngine(engine); t.setEntityType(entityType); t.setEntityId(entityId); t.setOp(op);
-        try { t.setPayload(json.writeValueAsString(payload)); } catch (Exception e) { throw new IllegalStateException("payload 序列化失败", e); }
-        t.setStatus(Constants.SYNC_PENDING); t.setRetries(0); t.setNextRetryAt(LocalDateTime.now());
+        t.setEngine(engine);
+        t.setEntityType(entityType);
+        t.setEntityId(entityId);
+        t.setOp(op);
+        try {
+            t.setPayload(json.writeValueAsString(payload));
+        } catch (Exception e) {
+            throw new IllegalStateException("payload 序列化失败", e);
+        }
+        t.setStatus(Constants.SYNC_PENDING);
+        t.setRetries(0);
+        t.setNextRetryAt(LocalDateTime.now());
         taskMapper.insert(t);
     }
 
@@ -55,13 +64,16 @@ public class SyncTaskService {
                 .in("status", Constants.SYNC_PENDING, Constants.SYNC_FAILED)
                 .le("next_retry_at", LocalDateTime.now())
                 .orderByAsc("id") // id 即入队序：created_at 秒级精度会乱序，用户任务必须先于组关系
-        .last("LIMIT 30"));
+                .last("LIMIT 30"));
         for (AdminSyncTask t : due) run(t);
     }
 
     public void run(AdminSyncTask t) {
         EngineIdentityClient client = clients.get(t.getEngine());
-        if (client == null) { fail(t, "未知引擎 " + t.getEngine()); return; }
+        if (client == null) {
+            fail(t, "未知引擎 " + t.getEngine());
+            return;
+        }
         try {
             if (Constants.OP_DELETE.equals(t.getOp())) {
                 if (Constants.ENTITY_USER.equals(t.getEntityType())) client.deleteUser(t.getEntityId());
@@ -71,7 +83,8 @@ public class SyncTaskService {
             } else {
                 client.upsertGroup(json.readValue(t.getPayload(), Payloads.GroupPayload.class));
             }
-            t.setStatus(Constants.SYNC_SUCCESS); t.setLastError(null);
+            t.setStatus(Constants.SYNC_SUCCESS);
+            t.setLastError(null);
         } catch (Exception e) {
             fail(t, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return;
@@ -91,7 +104,9 @@ public class SyncTaskService {
     public void retryNow(Long taskId) {
         AdminSyncTask t = taskMapper.selectById(taskId);
         if (t == null) throw new cn.axuu.flowkit.admin.common.BizException("任务不存在");
-        t.setStatus(Constants.SYNC_PENDING); t.setRetries(0); t.setNextRetryAt(LocalDateTime.now());
+        t.setStatus(Constants.SYNC_PENDING);
+        t.setRetries(0);
+        t.setNextRetryAt(LocalDateTime.now());
         taskMapper.updateById(t);
     }
 }

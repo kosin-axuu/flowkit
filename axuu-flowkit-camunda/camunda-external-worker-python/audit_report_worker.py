@@ -8,7 +8,7 @@ FlowKit Camunda External Task 独立 Python Worker（topic: audit-report）
   - 支持环境变量配置、失败自动退避重试与 SIGINT/SIGTERM 优雅退出。
 
 环境变量：
-  CAMUNDA_REST_URL  Camunda 原生 REST 基址（默认 http://localhost:8081/engine-rest）
+  CAMUNDA_REST_URL  Camunda 原生 REST 基址（默认 http://localhost:10081/engine-rest）
   WORKER_ID         Worker 标识（默认 python-audit-worker）
   TOPIC_NAME        订阅主题（默认 audit-report）
   POLL_SECONDS      空轮询间隔秒数（默认 5）
@@ -137,7 +137,7 @@ def process_one(base_url: str, worker_id: str, task: dict[str, Any]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="FlowKit Camunda Python External Task Worker")
-    parser.add_argument("--base-url", default=os.getenv("CAMUNDA_REST_URL", "http://localhost:8081/engine-rest"))
+    parser.add_argument("--base-url", default=os.getenv("CAMUNDA_REST_URL", "http://localhost:10081/engine-rest"))
     parser.add_argument("--worker-id", default=os.getenv("WORKER_ID", "python-audit-worker"))
     parser.add_argument("--topic", default=os.getenv("TOPIC_NAME", "audit-report"))
     parser.add_argument("--poll-seconds", type=float, default=float(os.getenv("POLL_SECONDS", "5")))

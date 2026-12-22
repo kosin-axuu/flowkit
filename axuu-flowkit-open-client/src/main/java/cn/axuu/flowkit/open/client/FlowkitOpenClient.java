@@ -390,7 +390,7 @@ public class FlowkitOpenClient {
         private ObjectMapper objectMapper;
 
         /**
-         * 目标引擎根地址，例如 {@code http://localhost:8082} 或 {@code http://localhost:8081}（不含 {@code /api/open}）。
+         * 目标引擎根地址，例如 {@code http://localhost:10082} 或 {@code http://localhost:10081}（不含 {@code /api/open}）。
          */
         public Builder baseUrl(String baseUrl) {
             this.baseUrl = baseUrl;

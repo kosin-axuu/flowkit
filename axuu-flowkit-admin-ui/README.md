@@ -8,7 +8,7 @@ FlowKit 运行时流程管理台前端，基于 **Vue 3 + Vite 5 + TypeScript + 
 |---|---|
 | Node.js | ≥ 18（推荐 LTS） |
 | 包管理器 | 推荐 **pnpm**（仓库自带 `pnpm-lock.yaml`），亦可使用 npm |
-| 后端服务 | `axuu-flowkit-admin`（`:8083`）；流程相关能力需至少启动一套引擎（`axuu-flowkit-camunda :8081` 或 `axuu-flowkit-flowable :8082`）；CUSTOM 表单示例按需启动 `axuu-flowkit-biz-example :8084` |
+| 后端服务 | `axuu-flowkit-admin`（`:10083`）；流程相关能力需至少启动一套引擎（`axuu-flowkit-camunda :10081` 或 `axuu-flowkit-flowable :10082`）；CUSTOM 表单示例按需启动 `axuu-flowkit-example :10084` |
 | 数据库 | 初始化请参考 [`../sql/README.md`](../sql/README.md) |
 
 ## 2. 本地开发
@@ -19,7 +19,7 @@ pnpm install
 pnpm dev          # 启动开发服务器 http://localhost:5173
 ```
 
-- `vite.config.ts` 默认将 `/api` 代理至 `http://localhost:8083`；后端更换端口时同步调整代理目标即可。
+- `vite.config.ts` 默认将 `/api` 代理至 `http://localhost:10083`；后端更换端口时同步调整代理目标即可。
 - 默认演示账号：`admin / admin123`；演示用户 `zhang / li / wang / keeper` 密码为 `flowkit`（生产请务必修改）。
 - JWT 存储在 `localStorage` 键 `ff-token` 中。
 - `pnpm preview` 仅用于静态预览，不带 `/api` 代理；接口联调请使用 `pnpm dev` 或 Nginx / 一体化部署。
@@ -45,7 +45,7 @@ pnpm build:fast   # 跳过类型检查快速出包
    ./gradlew :axuu-flowkit-admin:bootJar
    java -jar axuu-flowkit-admin/build/libs/axuu-flowkit-admin-1.0.0.jar
    ```
-4. 直接访问 `http://localhost:8083/`。后端 `SpaWebConfig` 已处理 History 路由兜底，缺失静态资源保持 404，`/api/admin/**` 鉴权不受影响。
+4. 直接访问 `http://localhost:10083/`。后端 `SpaWebConfig` 已处理 History 路由兜底，缺失静态资源保持 404，`/api/admin/**` 鉴权不受影响。
 
 ### 方式 B：Nginx 独立托管（前后端分离）
 
@@ -63,14 +63,14 @@ server {
     }
 
     location /api/admin/ {
-        proxy_pass http://127.0.0.1:8083;   # 原样转发，不要 rewrite 前缀
+        proxy_pass http://127.0.0.1:10083;   # 原样转发，不要 rewrite 前缀
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
 
     location /api/open/ {
-        proxy_pass http://127.0.0.1:8082;   # 指向实际部署的引擎（Flowable 8082 或 Camunda 8081）
+        proxy_pass http://127.0.0.1:10082;   # 指向实际部署的引擎（Flowable 10082 或 Camunda 10081）
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -143,7 +143,7 @@ server {
 
 | 文件 | 说明 |
 |---|---|
-| `vite.config.ts` | Vite 5 构建与开发代理配置：默认监听 `5173`，将 `/api` 代理至 `http://localhost:8083`；如需子路径部署可在此配置 `base`。 |
+| `vite.config.ts` | Vite 5 构建与开发代理配置：默认监听 `5173`，将 `/api` 代理至 `http://localhost:10083`；如需子路径部署可在此配置 `base`。 |
 | `package.json` / `pnpm-workspace.yaml` | 依赖声明、脚本命令（`dev` / `build` / `build:fast` / `preview`）与 `esbuild` / `vue-demi` 构建脚本放行配置。 |
 | `tsconfig.json` / `tsconfig.node.json` / `env.d.ts` | TypeScript 编译选项、路径别名 `@ -> src` 与 Vue SFC 类型声明。 |
 

@@ -110,33 +110,33 @@ flowchart TD
 
 ```bash
 # 0. 查看场景说明与全部接口路由
-curl http://localhost:8082/api/tour/showcase/overview
+curl http://localhost:10082/api/tour/showcase/overview
 
 # 路径 A：重大采购主干 + 非中断合规抽查 + ReceiveTask(trigger) 打款唤醒
-curl -X POST http://localhost:8082/api/tour/showcase/start \
+curl -X POST http://localhost:10082/api/tour/showcase/start \
   -H "Content-Type: application/json" -d '{"amount":800000,"reviewers":["zhang","li"]}'
-curl -X POST http://localhost:8082/api/tour/showcase/{pid}/audit-signal
-curl -X POST http://localhost:8082/api/tour/showcase/{pid}/complete-task \
+curl -X POST http://localhost:10082/api/tour/showcase/{pid}/audit-signal
+curl -X POST http://localhost:10082/api/tour/showcase/{pid}/complete-task \
   -H "Content-Type: application/json" -d '{"approved":true}'
-curl -X POST http://localhost:8082/api/tour/showcase/{pid}/payment-callback \
+curl -X POST http://localhost:10082/api/tour/showcase/{pid}/payment-callback \
   -H "Content-Type: application/json" -d '{"triggerError":false}'
 
 # 路径 B：小额快速通道 + 入账错误自动补偿回滚
-curl -X POST http://localhost:8082/api/tour/showcase/start \
+curl -X POST http://localhost:10082/api/tour/showcase/start \
   -H "Content-Type: application/json" -d '{"amount":80000}'
-curl -X POST http://localhost:8082/api/tour/showcase/{pid}/complete-task \
+curl -X POST http://localhost:10082/api/tour/showcase/{pid}/complete-task \
   -H "Content-Type: application/json" -d '{"approved":true}'
-curl -X POST http://localhost:8082/api/tour/showcase/{pid}/payment-callback \
+curl -X POST http://localhost:10082/api/tour/showcase/{pid}/payment-callback \
   -H "Content-Type: application/json" -d '{"triggerError":true}'
 
 # 路径 C：重大采购中途外部消息紧急撤单
-curl -X POST http://localhost:8082/api/tour/showcase/{pid}/cancel-message
+curl -X POST http://localhost:10082/api/tour/showcase/{pid}/cancel-message
 
 # 路径 D：一票否决（任一审批传 approved=false 触发 TerminateEndEvent）
-curl -X POST http://localhost:8082/api/tour/showcase/{pid}/complete-task \
+curl -X POST http://localhost:10082/api/tour/showcase/{pid}/complete-task \
   -H "Content-Type: application/json" -d '{"approved":false}'
 
 # 运行时自由跳转（Flowable changeActivityState）
-curl -X POST http://localhost:8082/api/tour/process/{pid}/jump \
+curl -X POST http://localhost:10082/api/tour/process/{pid}/jump \
   -H "Content-Type: application/json" -d '{"fromActivityId":"waitPayment","toActivityId":"fastApprove"}'
 ```

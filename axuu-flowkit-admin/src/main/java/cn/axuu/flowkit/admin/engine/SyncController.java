@@ -21,7 +21,9 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** 同步运维面：队列查看/手动重试/全量重放/引擎侧回读（M1 验收就靠它）。 */
+/**
+ * 同步运维面：队列查看/手动重试/全量重放/引擎侧回读（M1 验收就靠它）。
+ */
 @RestController
 @RequestMapping("/api/admin/sync")
 public class SyncController {
@@ -32,7 +34,9 @@ public class SyncController {
 
     public SyncController(AdminSyncTaskMapper taskMapper, SyncTaskService queue, OrgSyncService orgSync,
                           List<EngineIdentityClient> clientList) {
-        this.taskMapper = taskMapper; this.queue = queue; this.orgSync = orgSync;
+        this.taskMapper = taskMapper;
+        this.queue = queue;
+        this.orgSync = orgSync;
         this.clients = clientList.stream().collect(Collectors.toMap(EngineIdentityClient::engine, Function.identity()));
     }
 
@@ -47,20 +51,29 @@ public class SyncController {
 
     @PostMapping("/tasks/{id}/retry")
     @PreAuthorize("@perm.has('system:role:update')")
-    public ApiResponse<Void> retry(@PathVariable Long id) { queue.retryNow(id); return ApiResponse.ok(null); }
+    public ApiResponse<Void> retry(@PathVariable Long id) {
+        queue.retryNow(id);
+        return ApiResponse.ok(null);
+    }
 
     @PostMapping("/replay")
     @PreAuthorize("@perm.has('system:role:update')")
-    public ApiResponse<Integer> replay() { return ApiResponse.ok(orgSync.replayAll()); }
+    public ApiResponse<Integer> replay() {
+        return ApiResponse.ok(orgSync.replayAll());
+    }
 
-    /** 清空队列（演示重置/排障用）。 */
+    /**
+     * 清空队列（演示重置/排障用）。
+     */
     @DeleteMapping("/tasks/clear")
     @PreAuthorize("@perm.has('system:role:update')")
     public ApiResponse<Integer> clear() {
         return ApiResponse.ok(taskMapper.delete(new QueryWrapper<AdminSyncTask>().isNotNull("id")));
     }
 
-    /** 回读引擎身份（验收：admin 建的用户在 8081/8082 查得到）。 */
+    /**
+     * 回读引擎身份（验收：admin 建的用户在 10081/10082 查得到）。
+     */
     @GetMapping("/engines/{engine}/users/{username}")
     @PreAuthorize("@perm.has('system:user:list')")
     public ApiResponse<JsonNode> engineUser(@PathVariable String engine, @PathVariable String username) {

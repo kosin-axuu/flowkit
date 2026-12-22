@@ -1,5 +1,5 @@
 server:
-  port: 8083
+  port: 10083
 
 spring:
   application:
@@ -36,12 +36,12 @@ logging:
 
 # 管理端自身配置：引擎 REST 基址 + JWT（演示密钥可用环境变量覆盖）
 flowkit:
-  hook-secret: ${HOOK_SECRET:change-me-in-production-hook-secret}
+  hook-secret: ${HOOK_SECRET:axvxaSksJcwzNljxD3rMNjbaMWEuxEoRUiHHCDJn0ao=}
   engines:
-    camunda-base-url: http://localhost:8081/engine-rest
-    flowable-base-url: http://localhost:8082/process-api
+    camunda-base-url: http://localhost:10081/engine-rest
+    flowable-base-url: http://localhost:10082/process-api
   jwt:
-    secret: ${JWT_SECRET:change-me-in-production-jwt-secret-key}
+    secret: ${JWT_SECRET:iMedrp7YIWpdg5tF/app+y6NnPlvXUx3wR5O6k22avY=}
     expire-minutes: 720
   security:
     # rsa-oaep=口令字段必须 RSA-OAEP(SHA-256) 密文（默认强制）; plain=仅开发调试
