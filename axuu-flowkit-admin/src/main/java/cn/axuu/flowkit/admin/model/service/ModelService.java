@@ -81,6 +81,7 @@ public class ModelService {
         if (modelMapper.selectCount(new QueryWrapper<BpmModel>().eq("engine", req.getEngine()).eq("tenant_id", tid).eq("`key`", req.getKey())) > 0) {
             throw new BizException(tid.isEmpty() ? "同引擎下 key 已存在: " + req.getKey() : "同引擎租户[" + tid + "]下 key 已存在: " + req.getKey());
         }
+        modelMapper.purgeDeletedByKey(req.getEngine(), tid, req.getKey());
         req.setId(null);
         req.setStatus(Constants.MODEL_DRAFT);
         if (req.getType() == null) req.setType("BPMN");

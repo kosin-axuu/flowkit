@@ -57,17 +57,27 @@ public class HookService {
     public HookService(ModelService modelService, NotifyService notify, BpmHookLogMapper hookLogMapper,
                        BpmInstanceStartLogMapper startLogMapper, SysUserMapper userMapper, SysDeptMapper deptMapper,
                        List<EngineGateway> gatewayList, BpmDeferredAssignMapper deferredMapper) {
-        this.modelService = modelService; this.notify = notify; this.hookLogMapper = hookLogMapper;
-        this.startLogMapper = startLogMapper; this.userMapper = userMapper; this.deptMapper = deptMapper;
+        this.modelService = modelService;
+        this.notify = notify;
+        this.hookLogMapper = hookLogMapper;
+        this.startLogMapper = startLogMapper;
+        this.userMapper = userMapper;
+        this.deptMapper = deptMapper;
         this.gateways = gatewayList.stream().collect(java.util.stream.Collectors.toMap(EngineGateway::engine, g -> g));
         this.deferredMapper = deferredMapper;
     }
 
-    /** 验签：头缺失/时间漂移/摘要不等任一即 400（不区分细节，防旁路探测）。 */
+    /**
+     * 验签：头缺失/时间漂移/摘要不等任一即 400（不区分细节，防旁路探测）。
+     */
     public void verify(String ts, String sig, String rawBody) {
         if (ts == null || sig == null) throw new BizException("Hook 验签失败");
         long t;
-        try { t = Long.parseLong(ts); } catch (NumberFormatException e) { throw new BizException("Hook 验签失败"); }
+        try {
+            t = Long.parseLong(ts);
+        } catch (NumberFormatException e) {
+            throw new BizException("Hook 验签失败");
+        }
         if (Math.abs(System.currentTimeMillis() - t) > SKEW_MS) throw new BizException("Hook 验签失败");
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
@@ -80,7 +90,8 @@ public class HookService {
                 hex[i * 2] = (byte) map.charAt((expect[i] >> 4) & 0xF);
                 hex[i * 2 + 1] = (byte) map.charAt(expect[i] & 0xF);
             }
-            if (!MessageDigest.isEqual(hex, got)) throw new BizException("Hook 验签失败");
+            if (!MessageDigest.isEqual(hex, got))
+                throw new BizException("Hook 验签失败");
         } catch (BizException e) {
             throw e;
         } catch (Exception e) {
@@ -89,13 +100,16 @@ public class HookService {
         }
     }
 
-    /** 超时通知出口动作：对实例在办任务逐个定人（assignee 优先，无则 candidate_report 展开），发催办站内信。 */
+    /**
+     * 超时通知出口动作：对实例在办任务逐个定人（assignee 优先，无则 candidate_report 展开），发催办站内信。
+     */
     public Map<String, Object> timeout(String rawBody) {
         JsonNode b = parse(rawBody);
         String engine = text(b, "engine");
         String pid = text(b, "processInstanceId");
         EngineGateway gw = gateways.get(engine);
-        if (gw == null || pid == null) throw new BizException("Hook 载荷非法");
+        if (gw == null || pid == null)
+            throw new BizException("Hook 载荷非法");
         List<String> urged = new ArrayList<>();
         Set<String> targets = new LinkedHashSet<>();
         JsonNode tasks = gw.tasksOf(pid);
@@ -104,11 +118,15 @@ public class HookService {
         BpmDefinitionInfo snap = defId == null ? null : modelService.snapshotOf(defId);
         if (arr != null && arr.isArray()) for (JsonNode t : arr) {
             String assignee = t.path("assignee").asText(null);
-            if (assignee != null && !assignee.isBlank()) targets.add(assignee);
-            else if (snap != null) targets.addAll(notify.activityTargets(snap, t.path("taskDefinitionKey").asText()));
-            if (defId == null) defId = t.path("processDefinitionId").asText(null);
+            if (assignee != null && !assignee.isBlank())
+                targets.add(assignee);
+            else if (snap != null)
+                targets.addAll(notify.activityTargets(snap, t.path("taskDefinitionKey").asText()));
+            if (defId == null)
+                defId = t.path("processDefinitionId").asText(null);
         }
-        if (snap == null && defId != null) snap = modelService.snapshotOf(defId);
+        if (snap == null && defId != null)
+            snap = modelService.snapshotOf(defId);
         String procName = snap == null ? engine + " 实例" : snap.getName();
         for (String u : targets) {
             notify.send(u, "bpm_task_urge", "超时催办", "流程「" + procName + "」有任务已超时，请尽快办理（实例 " + pid + "）");
@@ -121,7 +139,9 @@ public class HookService {
         return out;
     }
 
-    /** 派单回调：查部署快照 candidate_report 的 DEFERRED 行，按策略解析办理人（本期 START_USER_DEPT_LEADER）。 */
+    /**
+     * 派单回调：查部署快照 candidate_report 的 DEFERRED 行，按策略解析办理人（本期 START_USER_DEPT_LEADER）。
+     */
     public Map<String, Object> resolveAssignee(String rawBody) {
         JsonNode b = parse(rawBody);
         String engine = text(b, "engine");
@@ -141,7 +161,8 @@ public class HookService {
                 JsonNode row = null;
                 for (JsonNode n : json.readTree(snap.getCandidateReport())) {
                     if (key != null && key.equals(n.path("activityId").asText()) && "DEFERRED".equals(n.path("action").asText())) {
-                        row = n; break;
+                        row = n;
+                        break;
                     }
                 }
                 if (row == null) {
@@ -154,13 +175,25 @@ public class HookService {
                                     .eq("engine", engine).eq("process_instance_id", pid));
                             // 时序兜底：引擎 create 监听器先于 admin 落归因表（start 命令内触发），故接受监听器上报的 startBy
                             String startUser = sl != null ? sl.getStartUser() : text(b, "startBy");
-                            if (startUser == null) { reason = "无发起归因且监听器未上报 startBy"; break; }
+                            if (startUser == null) {
+                                reason = "无发起归因且监听器未上报 startBy";
+                                break;
+                            }
                             SysUser su = userMapper.selectOne(new QueryWrapper<SysUser>().eq("username", startUser));
-                            if (su == null || su.getDeptId() == null) { reason = "发起人或部门缺失"; break; }
+                            if (su == null || su.getDeptId() == null) {
+                                reason = "发起人或部门缺失";
+                                break;
+                            }
                             SysDept dept = deptMapper.selectById(su.getDeptId());
-                            if (dept == null || dept.getLeaderUserId() == null) { reason = "部门无负责人"; break; }
+                            if (dept == null || dept.getLeaderUserId() == null) {
+                                reason = "部门无负责人";
+                                break;
+                            }
                             SysUser leader = userMapper.selectById(dept.getLeaderUserId());
-                            if (leader == null) { reason = "负责人账号不存在"; break; }
+                            if (leader == null) {
+                                reason = "负责人账号不存在";
+                                break;
+                            }
                             out.put("assignee", leader.getUsername());
                             reason = "START_USER_DEPT_LEADER: " + startUser + " -> " + dept.getName() + " 负责人 " + leader.getUsername();
                         }
@@ -168,7 +201,10 @@ public class HookService {
                             // 正解（M11）：监听器在引擎命令事务内读不到未提交的发起表单变量，只入队；
                             // 事务提交后由 FormUserDispatchJob 回查变量并指派（重试超限 DEAD）。
                             String var = row.path("param").asText("");
-                            if (var.isBlank()) { reason = "FORM_USER 缺表单字段参数"; break; }
+                            if (var.isBlank()) {
+                                reason = "FORM_USER 缺表单字段参数";
+                                break;
+                            }
                             reason = queueFormUser(engine, pid, key, var)
                                     ? "FORM_USER 已入延后派单队列（字段 " + var + "，事务提交后指派）"
                                     : "FORM_USER 队列已含该节点，等待调度";
@@ -188,15 +224,22 @@ public class HookService {
         return out;
     }
 
-    /** 入队去重：同实例同节点已有 PENDING 不重复排队；返回是否新入队。 */
+    /**
+     * 入队去重：同实例同节点已有 PENDING 不重复排队；返回是否新入队。
+     */
     private boolean queueFormUser(String engine, String pid, String key, String var) {
         Long dup = deferredMapper.selectCount(new QueryWrapper<BpmDeferredAssign>()
                 .eq("engine", engine).eq("process_instance_id", pid).eq("activity_id", key).eq("status", "PENDING"));
         if (dup != null && dup > 0) return false;
         BpmDeferredAssign row = new BpmDeferredAssign();
-        row.setEngine(engine); row.setProcessInstanceId(pid); row.setActivityId(key); row.setVariableName(var);
-        row.setStatus("PENDING"); row.setRetries(0);
-        row.setCreatedAt(LocalDateTime.now()); row.setUpdatedAt(LocalDateTime.now());
+        row.setEngine(engine);
+        row.setProcessInstanceId(pid);
+        row.setActivityId(key);
+        row.setVariableName(var);
+        row.setStatus("PENDING");
+        row.setRetries(0);
+        row.setCreatedAt(LocalDateTime.now());
+        row.setUpdatedAt(LocalDateTime.now());
         deferredMapper.insert(row);
         return true;
     }
@@ -210,21 +253,30 @@ public class HookService {
     }
 
     private JsonNode parse(String rawBody) {
-        try { return json.readTree(rawBody); } catch (Exception e) { throw new BizException("Hook 载荷非 JSON"); }
+        try {
+            return json.readTree(rawBody);
+        } catch (Exception e) {
+            throw new BizException("Hook 载荷非 JSON");
+        }
     }
 
     private static String text(JsonNode b, String field) {
         return b != null && b.hasNonNull(field) ? b.get(field).asText() : null;
     }
 
-    /** 留痕是旁路：表未建/写失败只 WARN，绝不能拖垮派单/催办主链路（e2e m5b 一轮实证）。 */
+    /**
+     * 留痕是旁路：表未建/写失败只 WARN，绝不能拖垮派单/催办主链路（e2e m5b 一轮实证）。
+     */
     private void record(String type, String engine, String pid, String activityId, String payload, String result) {
         try {
             BpmHookLog row = new BpmHookLog();
-            row.setHookType(type); row.setEngine(engine); row.setProcessInstanceId(pid);
+            row.setHookType(type);
+            row.setEngine(engine);
+            row.setProcessInstanceId(pid);
             row.setActivityId(activityId);
             row.setPayload(payload == null || payload.length() <= 2000 ? payload : payload.substring(0, 2000));
-            row.setResult(result); row.setCreatedAt(LocalDateTime.now());
+            row.setResult(result);
+            row.setCreatedAt(LocalDateTime.now());
             hookLogMapper.insert(row);
         } catch (Exception e) {
             log.warn("bpm_hook_log 留痕失败({}): {}", type, e.getMessage());

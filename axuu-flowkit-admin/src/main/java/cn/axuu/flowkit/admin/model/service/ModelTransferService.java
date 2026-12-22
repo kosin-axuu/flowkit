@@ -6,6 +6,7 @@ import cn.axuu.flowkit.admin.common.Constants;
 import cn.axuu.flowkit.admin.model.entity.BpmModel;
 import cn.axuu.flowkit.admin.model.mapper.BpmModelMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
@@ -40,11 +41,14 @@ public class ModelTransferService {
      * @param engineOverride flowable|camunda，空则按命名空间自动识别（识别不出默认 flowable）
      * @param keyOverride    非空则改写 process id（同名冲突时用）
      */
+    @Transactional
     public BpmModel importBpmn(byte[] bytes, String filename, String engineOverride, String keyOverride) {
         if (bytes == null || bytes.length == 0) throw new BizException("文件为空");
         if (bytes.length > 2 * 1024 * 1024) throw new BizException("流程文件超过 2MB 上限");
         String xml = new String(bytes, StandardCharsets.UTF_8).trim();
         if (xml.startsWith("\uFEFF")) xml = xml.substring(1);
+        String key;
+        String name;
         try {
             var dbf = DocumentBuilderFactory.newInstance();
             dbf.setNamespaceAware(true);
@@ -61,7 +65,7 @@ public class ModelTransferService {
             }
             if (proc == null) proc = (Element) ps.item(0);
 
-            String key = keyOverride != null && !keyOverride.isBlank() ? keyOverride.trim() : proc.getAttribute("id");
+            key = keyOverride != null && !keyOverride.isBlank() ? keyOverride.trim() : proc.getAttribute("id");
             if (!KEY.matcher(key).matches()) throw new BizException("流程标识不合规（字母开头，仅字母数字_-，2-64 位）：" + key);
             if (keyOverride != null && !keyOverride.isBlank() && !key.equals(proc.getAttribute("id"))) {
                 proc.setAttribute("id", key); // 覆写标识：文件重命名后入库
@@ -71,26 +75,25 @@ public class ModelTransferService {
                 t.transform(new javax.xml.transform.dom.DOMSource(doc), new javax.xml.transform.stream.StreamResult(out));
                 xml = out.toString(StandardCharsets.UTF_8);
             }
-
-            String engine = engineOverride != null && !engineOverride.isBlank() ? engineOverride : detectEngine(xml);
-            if (!Constants.ENGINE_FLOWABLE.equals(engine) && !Constants.ENGINE_CAMUNDA.equals(engine))
-                throw new BizException("engine 只能是 flowable / camunda");
-            if (modelMapper.selectCount(new QueryWrapper<BpmModel>().eq("engine", engine).eq("`key`", key)) > 0)
-                throw new BizException("同引擎下流程标识已存在：" + engine + "/" + key + "（可在导入时指定新标识）");
-
-            String name = proc.getAttribute("name");
+            name = proc.getAttribute("name");
             if (name == null || name.isBlank()) name = filename == null || filename.isBlank() ? key : stripExt(filename);
-
-            BpmModel m = new BpmModel();
-            m.setKey(key); m.setName(name); m.setEngine(engine);
-            m = modelService.create(m);
-            modelService.saveXml(m.getId(), xml); // 内含 M11 布局器补 DI
-            return modelService.get(m.getId());
         } catch (BizException e) {
             throw e;
         } catch (Exception e) {
             throw new BizException("解析失败：文件不是合法 XML/BPMN（" + shortMsg(e) + "）");
         }
+
+        String engine = engineOverride != null && !engineOverride.isBlank() ? engineOverride : detectEngine(xml);
+        if (!Constants.ENGINE_FLOWABLE.equals(engine) && !Constants.ENGINE_CAMUNDA.equals(engine))
+            throw new BizException("engine 只能是 flowable / camunda");
+        if (modelMapper.selectCount(new QueryWrapper<BpmModel>().eq("engine", engine).eq("tenant_id", "").eq("`key`", key)) > 0)
+            throw new BizException("同引擎下流程标识已存在：" + engine + "/" + key + "（可在导入时指定新标识）");
+
+        BpmModel m = new BpmModel();
+        m.setKey(key); m.setName(name); m.setEngine(engine);
+        m = modelService.create(m);
+        modelService.saveXml(m.getId(), xml); // 内含布局器自动补 DI（含子流程展开）
+        return modelService.get(m.getId());
     }
 
     /** 导出单模型 XML 字节（.bpmn 附件由 controller 组头）。 */

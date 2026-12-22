@@ -94,6 +94,48 @@ public class TourProcessController {
     }
 
     /**
+     * T04 / T20 信号外部广播（触发所有捕获该信号的中间事件或事件子流程）。
+     */
+    @PostMapping("/signal")
+    public ApiResponse<String> signal(@RequestBody Map<String, Object> body) {
+        String name = String.valueOf(body.get("name"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payload = (Map<String, Object>) body.get("payload");
+        if (payload != null && !payload.isEmpty())
+            runtimeService.signalEventReceived(name, payload);
+        else
+            runtimeService.signalEventReceived(name);
+        return ApiResponse.ok("信号已广播: " + name);
+    }
+
+    /**
+     * 唤醒等待中的 ReceiveTask（Camunda 使用 runtimeService.signal(executionId, vars)）。
+     */
+    @PostMapping("/receive/{executionId}/trigger")
+    public ApiResponse<String> triggerReceive(@PathVariable String executionId,
+                                              @RequestBody(required = false) Map<String, Object> vars) {
+        if (vars != null && !vars.isEmpty())
+            runtimeService.signal(executionId, vars);
+        else
+            runtimeService.signal(executionId);
+        return ApiResponse.ok("ReceiveTask 已唤醒: " + executionId);
+    }
+
+    /**
+     * Camunda 运行时流程实例修改（createProcessInstanceModification：取消原活动 token 并跳转至目标节点前）。
+     */
+    @PostMapping("/{id}/modify")
+    public ApiResponse<String> modify(@PathVariable String id, @RequestBody Map<String, Object> body) {
+        String from = String.valueOf(body.get("fromActivityId"));
+        String to = String.valueOf(body.get("toActivityId"));
+        runtimeService.createProcessInstanceModification(id)
+                .cancelAllForActivity(from)
+                .startBeforeActivity(to)
+                .execute();
+        return ApiResponse.ok("已通过 Modification 跳转 " + from + " -> " + to);
+    }
+
+    /**
      * T04 信号：查询消息/事件订阅
      */
     @GetMapping("/message-subscriptions")
@@ -145,12 +187,12 @@ public class TourProcessController {
      * 查询运行中的流程实例。
      * 返回字段含 processInstanceId（不是 id）、processDefinitionKey、suspended、businessKey。
      *
-     * @param key 可选，流程定义 key
+     * @param key         可选，流程定义 key
      * @param businessKey 可选，业务主键
      */
     @GetMapping("/instances")
     public ApiResponse<List<Map<String, Object>>> instances(@RequestParam(required = false) String key,
-                                                           @RequestParam(required = false) String businessKey) {
+                                                            @RequestParam(required = false) String businessKey) {
         var q = runtimeService.createProcessInstanceQuery();
         if (key != null && !key.isBlank()) q.processDefinitionKey(key);
         if (businessKey != null && !businessKey.isBlank()) q.processInstanceBusinessKey(businessKey);
@@ -171,8 +213,8 @@ public class TourProcessController {
     /**
      * 删除流程实例。默认同时删除历史（含子流程历史）；deleteHistory=false 时只终止运行实例、保留历史。
      *
-     * @param id 流程实例 id，与查询接口返回的 processInstanceId 相同
-     * @param reason 删除原因，缺省为“手动删除”
+     * @param id            流程实例 id，与查询接口返回的 processInstanceId 相同
+     * @param reason        删除原因，缺省为“手动删除”
      * @param deleteHistory 是否一并删除历史，默认 true
      */
     @DeleteMapping("/instances/{id}")

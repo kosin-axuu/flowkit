@@ -25,14 +25,18 @@ camunda:
     auto-deployment-enabled: false   # 关掉 starter 的 classpath* 自动扫描：定义统一由 DeploymentInitializer 显式部署（可控制顺序、租户、重复过滤与迁移第二版）
     history-level: full              # T14 历史级别：full（对照 Flowable audit）
     admin-user:
-      id: demo
-      password: demo
-      firstName: Demo
+      id: admin
+      password: admin
+      firstName: admin
     webapp:
       application-path: /camunda
       index-redirect-enabled: false  # 不把根路径 / 重定向到官方首页，避免挡住现有探活
     database:
       schema-update: true            # ACT_* 表首启自动建
+      type: mysql                    # 数据库类型（mysql / postgres / oracle / mssql / h2）
+      jdbc-batch-processing: true
+#      schema-name: flowkit_camunda # MySQL 中 schema 即库名（非数据库类型）；若配置 schema-name，Camunda 强制要求 table-prefix 必须以 "<schema-name>." 开头（如 flowkit_camunda. 或 flowkit_camunda.axuu_act_）
+#      table-prefix: ACT_* # 表首启自动建
     job-execution:
       enabled: true                  # 异步延续/定时边界/重试都靠它
       core-pool-size: 4
@@ -41,15 +45,39 @@ camunda:
       lock-time-in-millis: 60000
 
 flowkit:
-  tour:
-    # 启动时是否自动部署 tour 技术巡展定义并写入演示用户/组；生产环境可设为 false
-    init-enabled: ${FLOWKIT_TOUR_INIT_ENABLED:true}
+  open:
+    # 接入申请审批流程定义 key（替代原 open_flow_binding 表；留空时亦可在管理端运行时动态绑定）
+    access-process-key: ${FLOWKIT_OPEN_ACCESS_PROCESS_KEY:}
+    database:
+      # 开放接入 12 张 open_* 表建表策略（7 张运行核心表 + 5 张引擎自治组织表，对齐 camunda.bpm.database.schema-update）：true / false / create / create-drop / drop-create
+      # 设为 false 时请手工执行 camunda-open/src/main/resources/sql/open-schema-{type}.sql
+      schema-update: ${FLOWKIT_OPEN_DATABASE_SCHEMA_UPDATE:true}
+      # 可选数据库方言覆盖（留空自动跟随引擎识别）：mysql / postgres / oracle / sqlserver / h2
+      type: ${FLOWKIT_OPEN_DATABASE_TYPE:mysql}
+      # 可选表名前缀（如 fk_ -> fk_open_access_apply）
+      table-prefix: ${FLOWKIT_OPEN_DATABASE_TABLE_PREFIX:axuu_fk_}
+      # 可选数据库 Schema 名称
+      schema-name: ${FLOWKIT_OPEN_DATABASE_SCHEMA_NAME:flowkit_camunda}
+      # 是否启用 JDBC 批处理写入（不支持批处理的代理库可设为 false）
+      jdbc-batch-processing: ${FLOWKIT_OPEN_DATABASE_JDBC_BATCH_PROCESSING:true}
+    identity:
+      # 引擎自治组织模式：external（默认，不强制，使用方自管组织不校验处理人）| managed（启用内置人员/组织/角色/数据权限及校验）
+      mode: ${FLOWKIT_OPEN_IDENTITY_MODE:managed}
+      # managed 模式下启动流程时是否预校验传入处理人（nodeAssignees + BPMN 变量）
+      validate-on-start: ${FLOWKIT_OPEN_IDENTITY_VALIDATE_ON_START:true}
+      # managed 模式下任务创建时是否二次校验（覆盖动态下一节点及中途停用）
+      validate-on-task: ${FLOWKIT_OPEN_IDENTITY_VALIDATE_ON_TASK:true}
+      # 任务到达时处理人无效/已停用的兜底策略：REJECT | LEADER | UNASSIGNED
+      invalid-assignee-policy: ${FLOWKIT_OPEN_IDENTITY_INVALID_POLICY:REJECT}
+      # 是否自动将 open_org_user / open_org_role 投影至引擎原生 ACT_ID_* 表
+      sync-native-identity: ${FLOWKIT_OPEN_IDENTITY_SYNC_NATIVE:true}
   bridge:
+    # 管理端基址
     admin-base-url: ${FF_ADMIN_URL:http://localhost:8083}
+    # 与管理端共享的 HMAC-SHA256 签名密钥
     hook-secret: ${HOOK_SECRET:change-me-in-production-hook-secret}
-  external-worker:
-    enabled: true                    # 内嵌 External Task worker（Camunda 独门技术演示）
-    poll-seconds: 5
+  tour:
+    init-enabled: true
 
 springdoc:
   swagger-ui:

@@ -16,7 +16,9 @@ public class FlowkitOpenException extends RuntimeException {
         this.httpStatus = httpStatus;
     }
 
-    /** 服务端返回的 HTTP 状态码；网络/序列化等本地异常时为 {@code 0}。 */
+    /**
+     * 服务端返回的 HTTP 状态码；网络/序列化等本地异常时为 {@code 0}。
+     */
     public int getHttpStatus() {
         return httpStatus;
     }

@@ -30,7 +30,8 @@ public class FkAssignListener implements TaskListener {
         // 关键时序：create 监听器跑在 start 命令事务内，admin 归因表尚未落库——
         // 把引擎变量 _flowkit_start_by 一并上报作权威兜底（VariableScope 同事务可读，javap 实证）
         Object sb = task.getVariable("_flowkit_start_by");
-        if (sb != null) body.put("startBy", String.valueOf(sb));
+        if (sb != null)
+            body.put("startBy", String.valueOf(sb));
         JsonNode resp = client.post("/api/admin/hooks/resolve-assignee", body);
         if (resp != null && resp.path("data").path("assignee").isTextual()) {
             task.setAssignee(resp.path("data").path("assignee").asText());

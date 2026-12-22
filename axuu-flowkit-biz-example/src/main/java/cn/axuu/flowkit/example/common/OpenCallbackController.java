@@ -20,7 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/** 接收 axuu-flowkit-admin 业务流办结回调（event=process.completed），同步回写业务单据终态。 */
+/**
+ * 接收引擎开放接入回调：办结回调（event=process.completed）回写单据终态，通知回调（event=process.notify）承接催办/退回/撤回/加签/抄送提醒。
+ */
 @RestController
 @RequestMapping("/api/biz/hooks")
 public class OpenCallbackController {
@@ -49,6 +51,15 @@ public class OpenCallbackController {
         String event = str(body.get("event"));
         String bk = str(body.get("businessKey"));
         String pid = str(body.get("processInstanceId"));
+        if ("process.notify".equals(event)) {
+            String notifyType = str(body.get("notifyType"));
+            Object receivers = body.get("receivers");
+            String title = str(body.get("title"));
+            String content = str(body.get("content"));
+            log.info("收到流程通知回调 notifyType={} bk={} pid={} receivers={} title={} content={}",
+                    notifyType, bk, pid, receivers, title, content);
+            return Map.of("ok", true, "event", event, "notifyType", notifyType == null ? "" : notifyType);
+        }
         if (!"process.completed".equals(event) || (bk == null && pid == null)) {
             return Map.of("ok", true, "ignored", true);
         }
@@ -57,11 +68,16 @@ public class OpenCallbackController {
         Integer approvedFlag = approved == null ? null : (approved ? 1 : 0);
 
         String matched = "none";
-        if (updateInitiation(bk, pid, finalStatus, approvedFlag)) matched = "initiation";
-        else if (updateBudget(bk, pid, finalStatus, approvedFlag)) matched = "budget";
-        else if (updateReceipt(bk, pid, finalStatus, approvedFlag)) matched = "grain_receipt";
-        else if (updateRotation(bk, pid, finalStatus, approvedFlag)) matched = "rotation_plan";
-        else if (updateLeave(bk, pid, finalStatus, approvedFlag)) matched = "leave";
+        if (updateInitiation(bk, pid, finalStatus, approvedFlag))
+            matched = "initiation";
+        else if (updateBudget(bk, pid, finalStatus, approvedFlag))
+            matched = "budget";
+        else if (updateReceipt(bk, pid, finalStatus, approvedFlag))
+            matched = "grain_receipt";
+        else if (updateRotation(bk, pid, finalStatus, approvedFlag))
+            matched = "rotation_plan";
+        else if (updateLeave(bk, pid, finalStatus, approvedFlag))
+            matched = "leave";
 
         log.info("收到流程办结回调 event={} bk={} pid={} status={} matched={}", event, bk, pid, finalStatus, matched);
         return Map.of("ok", true, "matched", matched, "status", finalStatus);
@@ -69,7 +85,8 @@ public class OpenCallbackController {
 
     private boolean updateInitiation(String bk, String pid, String status, Integer approved) {
         ProjInitiation r = bk != null ? initiationMapper.selectOne(new QueryWrapper<ProjInitiation>().eq("business_key", bk)) : null;
-        if (r == null && pid != null) r = initiationMapper.selectOne(new QueryWrapper<ProjInitiation>().eq("process_instance_id", pid));
+        if (r == null && pid != null)
+            r = initiationMapper.selectOne(new QueryWrapper<ProjInitiation>().eq("process_instance_id", pid));
         if (r == null) return false;
         r.setStatus(status);
         r.setApproved(approved);
@@ -79,7 +96,8 @@ public class OpenCallbackController {
 
     private boolean updateBudget(String bk, String pid, String status, Integer approved) {
         BudgetChange r = bk != null ? budgetChangeMapper.selectOne(new QueryWrapper<BudgetChange>().eq("business_key", bk)) : null;
-        if (r == null && pid != null) r = budgetChangeMapper.selectOne(new QueryWrapper<BudgetChange>().eq("process_instance_id", pid));
+        if (r == null && pid != null)
+            r = budgetChangeMapper.selectOne(new QueryWrapper<BudgetChange>().eq("process_instance_id", pid));
         if (r == null) return false;
         r.setStatus(status);
         r.setApproved(approved);
@@ -89,7 +107,8 @@ public class OpenCallbackController {
 
     private boolean updateReceipt(String bk, String pid, String status, Integer approved) {
         GrainReceipt r = bk != null ? grainReceiptMapper.selectOne(new QueryWrapper<GrainReceipt>().eq("business_key", bk)) : null;
-        if (r == null && pid != null) r = grainReceiptMapper.selectOne(new QueryWrapper<GrainReceipt>().eq("process_instance_id", pid));
+        if (r == null && pid != null)
+            r = grainReceiptMapper.selectOne(new QueryWrapper<GrainReceipt>().eq("process_instance_id", pid));
         if (r == null) return false;
         r.setStatus(status);
         r.setApproved(approved);
@@ -99,7 +118,8 @@ public class OpenCallbackController {
 
     private boolean updateRotation(String bk, String pid, String status, Integer approved) {
         RotationPlan r = bk != null ? rotationPlanMapper.selectOne(new QueryWrapper<RotationPlan>().eq("business_key", bk)) : null;
-        if (r == null && pid != null) r = rotationPlanMapper.selectOne(new QueryWrapper<RotationPlan>().eq("process_instance_id", pid));
+        if (r == null && pid != null)
+            r = rotationPlanMapper.selectOne(new QueryWrapper<RotationPlan>().eq("process_instance_id", pid));
         if (r == null) return false;
         r.setStatus(status);
         r.setApproved(approved);
@@ -109,7 +129,8 @@ public class OpenCallbackController {
 
     private boolean updateLeave(String bk, String pid, String status, Integer approved) {
         SampleLeave r = bk != null ? leaveMapper.selectOne(new QueryWrapper<SampleLeave>().eq("business_key", bk)) : null;
-        if (r == null && pid != null) r = leaveMapper.selectOne(new QueryWrapper<SampleLeave>().eq("process_instance_id", pid));
+        if (r == null && pid != null)
+            r = leaveMapper.selectOne(new QueryWrapper<SampleLeave>().eq("process_instance_id", pid));
         if (r == null) return false;
         r.setStatus(status);
         r.setApproved(approved);

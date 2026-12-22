@@ -4,7 +4,7 @@
       <h2>开放接入</h2>
       <p class="desc">接入授权（发码 / 鉴权 / 回调）与租户管理（引擎原生 tenantId 隔离）统一入口；各引擎独立承接 /api/open/**</p>
     </div>
-    <el-radio-group v-if="tab === 'access'" v-model="engine" @change="onEngineChange">
+    <el-radio-group v-if="tab === 'access' || tab === 'engineOrg'" v-model="engine" @change="onEngineChange">
       <el-radio-button value="flowable">Flowable (8082)</el-radio-button>
       <el-radio-button value="camunda">Camunda (8081)</el-radio-button>
     </el-radio-group>
@@ -15,7 +15,7 @@
       <el-tab-pane label="接入授权" name="access">
         <div class="bind-box">
           <div class="bind-hint">
-            当前引擎：<b>{{ engine }}</b>。审批流末节点办理时需写入变量 <code class="mono">approved=true</code> 或 <code class="mono">false</code>；接入申请可绑定可选 <code class="mono">tenantId</code>（留空表示公共流程）。
+            当前引擎：<b>{{ engine }}</b>。审批流末节点办理时需写入变量 <code class="mono">approved=true</code> 或 <code class="mono">false</code>；接入申请可绑定可选 <code class="mono">tenantId</code>（留空表示公共流程）。界面保存为当前进程运行时生效，持久化请在引擎配置 <code class="mono">flowkit.open.access-process-key</code>。
           </div>
           <el-form inline class="bind-form">
             <el-form-item label="审批流程标识">
@@ -83,6 +83,10 @@
         </div>
       </el-tab-pane>
 
+      <el-tab-pane label="引擎组织与权限" name="engineOrg">
+        <EngineOrgPanel :engine="engine" />
+      </el-tab-pane>
+
       <el-tab-pane v-if="auth.hasPerm('system:tenant:list')" label="租户管理" name="tenant">
         <TenantView embedded @changed="loadTenants" />
       </el-tab-pane>
@@ -96,6 +100,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import * as api from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
 import TenantView from '@/views/system/tenant/index.vue'
+import EngineOrgPanel from './EngineOrgPanel.vue'
 
 const auth = useAuthStore()
 const tab = ref('access')

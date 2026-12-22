@@ -94,12 +94,27 @@ public class TourProcessController {
     }
 
     /**
-     * F04 信号广播（Flowable 支持外部触发信号——对照 Camunda 只能内部 throw 的差异点）
+     * F04 / F20 信号广播（触发所有捕获该信号的中间事件或事件子流程）
      */
     @PostMapping("/signal")
     public ApiResponse<String> signal(@RequestBody Map<String, Object> body) {
-        runtimeService.signalEventReceived(String.valueOf(body.get("name")));
-        return ApiResponse.ok("信号已广播: " + body.get("name"));
+        String name = String.valueOf(body.get("name"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payload = (Map<String, Object>) body.get("payload");
+        if (payload != null && !payload.isEmpty()) runtimeService.signalEventReceived(name, payload);
+        else runtimeService.signalEventReceived(name);
+        return ApiResponse.ok("信号已广播: " + name);
+    }
+
+    /**
+     * 唤醒等待中的 ReceiveTask（Flowable 使用 runtimeService.trigger(executionId, vars)）。
+     */
+    @PostMapping("/receive/{executionId}/trigger")
+    public ApiResponse<String> triggerReceive(@PathVariable String executionId,
+                                              @RequestBody(required = false) Map<String, Object> vars) {
+        if (vars != null && !vars.isEmpty()) runtimeService.trigger(executionId, vars);
+        else runtimeService.trigger(executionId);
+        return ApiResponse.ok("ReceiveTask 已唤醒: " + executionId);
     }
 
     /**

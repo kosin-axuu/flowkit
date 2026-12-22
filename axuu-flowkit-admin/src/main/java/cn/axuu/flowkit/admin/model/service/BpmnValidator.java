@@ -114,8 +114,9 @@ public class BpmnValidator {
                 errors.add("userTask " + nid + " 混用了对端引擎前缀 " + otherPrefix + "，本引擎会静默忽略（ADR-0010 方言互斥）");
             }
         }
-        if (Constants.ENGINE_CAMUNDA.equals(engine)) {
-            warnings.add("Camunda 7.24 强制 historyTimeToLive：缺失时翻译层将自动注入 P365D（与仓库既有 BPMN 一致）");
+        if (Constants.ENGINE_CAMUNDA.equals(engine)
+                && process.getAttributeNS(CAMUNDA_NS, "historyTimeToLive").isBlank()) {
+            warnings.add("Camunda 7.24 强制 historyTimeToLive：当前未配置，部署时翻译层将自动注入 P365D");
         }
         return new Result(errors, warnings);
     }

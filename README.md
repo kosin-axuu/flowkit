@@ -106,10 +106,10 @@ flowkit/
 | 内部子模块 | 形态 | 核心功能与职责 |
 |---|---|---|
 | `camunda-common` / `flowable-common` | 库模块 | **零引擎依赖的基础契约**：统一接口响应包装 `ApiResponse`、业务异常与全局异常处理器、常量定义、内存环形审计缓冲（供技术巡展记录事件轨迹）。 |
-| `camunda-open` / `flowable-open` | 库模块 | **单引擎原生开放接入核心**：直调本引擎原生 Java API，对外提供完全对称的 `/api/open/**`（路径与请求体均不含引擎标识）及 HMAC-SHA256 保护的 `/api/open/admin/**`。启动时由 `OpenSchemaInitializer` 自动幂等创建 9 张 `open_*` 轻量表，覆盖接入申请→审批发码→授权码鉴权→可选 `tenantId` 隔离→幂等发起→全套任务办理→调用审计→办结回调重试，**无需依赖 `admin` 即可独立服务外部系统**，并内置完整 OpenAPI 3 / Swagger 注解。 |
+| `camunda-open` / `flowable-open` | 库模块 | **单引擎原生开放接入核心**：直调本引擎原生 Java API，对外提供完全对称的 `/api/open/**`（路径与请求体均不含引擎标识）及 HMAC-SHA256 保护的 `/api/open/admin/**`。启动时由 `OpenSchemaInitializer` 自动幂等创建 7 张 `open_*` 轻量表，覆盖接入申请→审批发码→授权码鉴权→可选 `tenantId` 隔离→幂等发起→全套任务办理→调用审计→办结与通知回调，**无需依赖 `admin` 即可独立服务外部系统**，并内置完整 OpenAPI 3 / Swagger 注解。 |
 | `camunda-bridge` / `flowable-bridge` | 库模块 | **引擎反向桥接出口**（[ADR-0017](./docs/adr/0017-candidate-strategy-layered-computation.md)）：向引擎暴露两个纯技术能力 Bean——动态派单监听器 `${fkAssignListener}` 与定时超时出口 `${fkTimeoutNotifyDelegate}`。引擎绝不直连管理端数据库，而是通过 HMAC-SHA256 签名 HTTP 回调 `axuu-flowkit-admin` 的 `/api/admin/hooks/**` 获取动态候选人名单或触发催办通知。 |
-| `camunda-tour` / `flowable-tour` | 库模块 | **引擎原生核心能力巡展（`/api/tour/**`）**：用最小化的 BPMN / DMN / CMMN 样例与 REST 接口集中演示引擎高频原生特性及双引擎方言差异（见第 6 节矩阵）。**仅用于学习、联调与引擎能力对比，不包含任何业务代码**。 |
-| `camunda-boot` / `flowable-boot` | 可运行应用 | **引擎启动装配层**：聚合本引擎的 `tour` / `open` / `bridge`、暴露官方引擎 REST（Camunda `/engine-rest`；Flowable `/process-api` 等）与 Swagger UI（`/swagger-ui.html`）。内含可开关的 `DeploymentInitializer`（默认 `flowkit.tour.init-enabled=true` 部署 `tour/*` 演示定义与演示用户/组，**生产环境设为 `false` 即可关闭**）；Camunda 侧另含可开关的内嵌 External Task Worker（`AuditReportWorker`）。 |
+| `camunda-tour` / `flowable-tour` | 库模块 | **引擎原生核心能力巡展（`/api/tour/**`）**：用最小化的 BPMN / DMN / CMMN 样例、REST 接口（含 `ExternalTaskDemoController`）及可开关的 `DeploymentInitializer`（`flowkit.tour.init-enabled`，默认 `true`）集中演示引擎高频原生特性及双引擎方言差异（见第 6 节矩阵）。**仅用于学习、联调与引擎能力对比，生产打包传 `-PincludeTour=false` 可整体移除**。 |
+| `camunda-boot` / `flowable-boot` | 可运行应用 | **纯净引擎启动装配层**：仅聚合本引擎的 `open` / `bridge`（及可选 `tour`）、暴露官方引擎 REST（Camunda `/engine-rest`；Flowable `/process-api` 等）与 Swagger UI（`/swagger-ui.html`），不含任何巡展或业务演示代码；Camunda 的 External Task 跨语言拉任务演示已独立拆为 [`camunda-external-worker-python/`](./axuu-flowkit-camunda/camunda-external-worker-python/README.md)。 |
 
 #### 2）`axuu-flowkit-admin`（统一运行时流程管理平台后端，`:8083`）
 
@@ -226,7 +226,7 @@ mysql -uroot -p < sql/03_biz_admin.sql
 ```
 
 - 引擎 `ACT_*` 表由各引擎首次启动时通过 `schema-update` 自动创建；
-- 各引擎的 9 张 `open_*` 表由 `*-open` 模块在启动时幂等创建；
+- 各引擎的 7 张 `open_*` 表由 `*-open` 模块在 `flowkit.open.database.schema-update=true`（默认）时模仿 Camunda `schema-update` 机制自动探测方言并加载 `classpath:sql/open-schema-{type}.sql`（支持 `mysql` / `postgres` / `oracle` / `sqlserver` / `h2`）幂等建表；若生产设为 `false`，可直接复制对应 `*-open/src/main/resources/sql/open-schema-{type}.sql` 手动执行；
 - `flowkit_biz_example` 业务表由 `axuu-flowkit-biz-example` 启动时自动创建。
 
 ### 第二步：配置数据源与密钥环境变量
@@ -242,6 +242,10 @@ mysql -uroot -p < sql/03_biz_admin.sql
 | `RSA_PRIVATE_KEY` | `admin` | 可选，登录口令解密用 PKCS#8 RSA 私钥（留空则每次启动自动生成 2048 位密钥；多实例部署建议固定） |
 | `FF_ADMIN_URL` | `camunda-boot` / `flowable-boot` | 引擎回调管理端基址，默认 `http://localhost:8083` |
 | `FLOWKIT_TOUR_INIT_ENABLED` | `camunda-boot` / `flowable-boot` | 是否在启动时自动部署 `tour` 巡展定义与演示用户/组，默认 `true`（生产环境推荐设为 `false`） |
+| `FLOWKIT_OPEN_ACCESS_PROCESS_KEY` | `camunda-boot` / `flowable-boot` | 外部接入申请使用的审批流程定义 key（对应 `flowkit.open.access-process-key`，替代原 `open_flow_binding` 表） |
+| `FLOWKIT_OPEN_DATABASE_SCHEMA_UPDATE` | `camunda-boot` / `flowable-boot` | 7 张 `open_*` 表建表策略（对应 `flowkit.open.database.schema-update`：`true` / `false` / `create` / `create-drop` / `drop-create`），默认 `true`；设为 `false` 时请手工执行各 `*-open/src/main/resources/sql/open-schema-{type}.sql` |
+| `FLOWKIT_OPEN_DATABASE_TYPE` | `camunda-boot` / `flowable-boot` | 可选，显式指定 `open_*` 数据库方言（对应 `flowkit.open.database.type`：`mysql` / `postgres` / `oracle` / `sqlserver` / `h2`），留空自动跟随引擎探测 |
+| `FLOWKIT_OPEN_DATABASE_TABLE_PREFIX` / `..._SCHEMA_NAME` / `..._JDBC_BATCH_PROCESSING` | `camunda-boot` / `flowable-boot` | 可选，分别对应 `flowkit.open.database.{table-prefix\|schema-name\|jdbc-batch-processing}`，详见 [camunda-open/README.md](./axuu-flowkit-camunda/camunda-open/README.md) 与 [flowable-open/README.md](./axuu-flowkit-flowable/flowable-open/README.md) |
 | `FLOWKIT_OPEN_AUTH_CODE` | `biz-example` | 业务案例直调 `/api/open/**` 的授权码（也可在请求头 `X-FK-App` 传入） |
 | `FLOWKIT_ADAPTER_SECRET` | `biz-example` | CUSTOM 表单适配器可选 HMAC 验签密钥（需与 `bpm_form_adapter.hmac_secret` 一致） |
 
@@ -250,8 +254,11 @@ mysql -uroot -p < sql/03_biz_admin.sql
 可按需只启动其中任意一套引擎（Camunda **或** Flowable）+ `admin`，或全部启动进行双引擎对照：
 
 ```bash
-# 全量构建可执行 jar
+# 全量构建可执行 jar（含技术巡展）
 ./gradlew bootJar           # Windows 使用 .\gradlew.bat bootJar
+
+# 生产精简构建（移除 camunda-tour / flowable-tour 巡展模块依赖）
+./gradlew bootJar -PincludeTour=false
 
 # 1. 启动引擎（任选其一，或同时启动）
 java -jar axuu-flowkit-camunda/camunda-boot/build/libs/camunda-boot-1.0.0.jar
@@ -349,7 +356,8 @@ client.completeTask("boss", taskId, new CompleteTaskReq("同意", Map.of("approv
 | 历史与清理 | `t14`（`history-level: full`，含 `details` 与原生 SQL） | `f14`（`history-level: audit`）+ `POST /api/tour/process/history-clean` | 历史清理为 Flowable 独有 |
 | 作业、迁移与多租户 | `t15` 作业重试、`t16` v1→v2 迁移、`tenant-demo` 按需带租户部署 | `f15` timer/async/deadletter 三视图、`f16` 迁移、`tenant-demo` | — |
 | CMMN 案例管理 | `c-tour-mini.cmmn` + `CaseService` | `f19-mini.cmmn.xml` + `CmmnEngine`（含 `manualActivationRule`） | API 风格对照 |
-| 引擎独有能力 | `t17` External Task（内嵌 Worker）、Authorization 授权对象 | `f20` 运行时任意跳转（`changeActivityState`） | 退回能力在管理端与开放接口层统一抹平差异 |
+| 引擎独有能力 | `t17` External Task（内嵌 Worker）、Authorization、`Conditional` 条件边界、`Modification` 运行时跳转 | `f20` 运行时任意跳转（`changeActivityState`）、内置历史清理 | 退回能力在管理端与开放接口层统一抹平差异 |
+| **全景综合场景（`/api/tour/showcase/**`）** | `t20-full-showcase.bpmn`（重大采购与应急熔断审批） | `f20-full-showcase.bpmn`（同构对照） | 一条流程串联脚本、DMN、多实例、候选组、非中断定时、终止事件、消息/条件边界、信号事件子流程、`ReceiveTask` 与错误+补偿 |
 
 ### 引擎桥接契约（`*-bridge`）
 
@@ -395,6 +403,9 @@ Headers: X-FK-Timestamp: <epoch-ms>
 - 领域术语表：[GLOSSARY.md](./GLOSSARY.md)
 - 架构决策记录（ADR-0001 ~ ADR-0018）：[docs/adr/](./docs/adr)（含引擎 API 版本漂移实证 [ADR-0008](./docs/adr/0008-engine-api-drift.md)、配置打包规范 [ADR-0009](./docs/adr/0009-config-packaging.md) 与 BPMN/DMN/CMMN 方言差异 [ADR-0010](./docs/adr/0010-engine-dialect-and-schema.md)）
 - 数据库初始化：[sql/README.md](./sql/README.md)
+- Camunda 引擎子模块：[camunda-common](./axuu-flowkit-camunda/camunda-common/README.md) · [camunda-open](./axuu-flowkit-camunda/camunda-open/README.md) · [camunda-bridge](./axuu-flowkit-camunda/camunda-bridge/README.md) · [camunda-tour](./axuu-flowkit-camunda/camunda-tour/README.md) · [camunda-boot](./axuu-flowkit-camunda/camunda-boot/README.md)
+- Flowable 引擎子模块：[flowable-common](./axuu-flowkit-flowable/flowable-common/README.md) · [flowable-open](./axuu-flowkit-flowable/flowable-open/README.md) · [flowable-bridge](./axuu-flowkit-flowable/flowable-bridge/README.md) · [flowable-tour](./axuu-flowkit-flowable/flowable-tour/README.md) · [flowable-boot](./axuu-flowkit-flowable/flowable-boot/README.md)
+- 管理平台后端：[axuu-flowkit-admin/README.md](./axuu-flowkit-admin/README.md)
 - 管理台前端：[axuu-flowkit-admin-ui/README.md](./axuu-flowkit-admin-ui/README.md)
 - 开放接口 Java SDK：[axuu-flowkit-open-client/README.md](./axuu-flowkit-open-client/README.md)
 - 独立业务案例仓：[axuu-flowkit-biz-example/README.md](./axuu-flowkit-biz-example/README.md)

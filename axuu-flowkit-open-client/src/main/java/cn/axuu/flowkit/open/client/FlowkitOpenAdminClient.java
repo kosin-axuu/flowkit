@@ -113,6 +113,56 @@ public class FlowkitOpenAdminClient {
         return d == null || d.isNull() ? List.of() : json.convertValue(d, STR_LIST);
     }
 
+    // ================= 引擎自治组织与数据权限管理（HMAC） =================
+
+    public JsonNode getOrgConfig() {
+        return call("GET", "/api/open/admin/org/config", null, null);
+    }
+
+    public JsonNode listOrgDepts(String tenantId) {
+        return call("GET", "/api/open/admin/org/depts", tenantId == null ? null : Map.of("tenantId", tenantId), null);
+    }
+
+    public JsonNode saveOrgDept(String tenantId, Map<String, Object> dept) {
+        return call("POST", "/api/open/admin/org/depts", tenantId == null ? null : Map.of("tenantId", tenantId), dept);
+    }
+
+    public void deleteOrgDept(String tenantId, String deptCode) {
+        call("DELETE", "/api/open/admin/org/depts/" + FlowkitOpenClient.enc(deptCode),
+                tenantId == null ? null : Map.of("tenantId", tenantId), null);
+    }
+
+    public JsonNode listOrgUsers(String tenantId, String deptCode, Integer status, String keyword) {
+        Map<String, Object> q = new LinkedHashMap<>();
+        q.put("tenantId", tenantId);
+        q.put("deptCode", deptCode);
+        q.put("status", status);
+        q.put("keyword", keyword);
+        return call("GET", "/api/open/admin/org/users", q, null);
+    }
+
+    public JsonNode saveOrgUser(String tenantId, Map<String, Object> user) {
+        return call("POST", "/api/open/admin/org/users", tenantId == null ? null : Map.of("tenantId", tenantId), user);
+    }
+
+    public void deleteOrgUser(String tenantId, String username) {
+        call("DELETE", "/api/open/admin/org/users/" + FlowkitOpenClient.enc(username),
+                tenantId == null ? null : Map.of("tenantId", tenantId), null);
+    }
+
+    public JsonNode listOrgRoles(String tenantId) {
+        return call("GET", "/api/open/admin/org/roles", tenantId == null ? null : Map.of("tenantId", tenantId), null);
+    }
+
+    public JsonNode saveOrgRole(String tenantId, Map<String, Object> role) {
+        return call("POST", "/api/open/admin/org/roles", tenantId == null ? null : Map.of("tenantId", tenantId), role);
+    }
+
+    public void deleteOrgRole(String tenantId, String roleCode) {
+        call("DELETE", "/api/open/admin/org/roles/" + FlowkitOpenClient.enc(roleCode),
+                tenantId == null ? null : Map.of("tenantId", tenantId), null);
+    }
+
     /**
      * 使用引擎原生 Java API 部署 BPMN XML（支持可选 {@code tenantId}）。
      */

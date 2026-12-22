@@ -529,9 +529,6 @@ INSERT IGNORE INTO sys_notify_template (id, code, name, type, template, status) 
  (5,'bpm_process_cc','抄送通知','SITE','{startUser} 向你抄送了「{processName}」',1),
  (6,'bpm_task_urge','手动催办','SITE','{fromUser} 催办：{taskName}',1);
 
--- 开放接入表（open_* 共 9 张）已下沉至各引擎独立库（flowkit_camunda / flowkit_flowable），
--- 由 camunda-open / flowable-open 的 OpenSchemaInitializer 启动时自动幂等创建。
-
 -- ============ 专用应用账号（按需执行；密码自行替换，并同步 MYSQL_PASSWORD） ============
 -- CREATE USER 'flowkit_admin'@'%' IDENTIFIED BY 'change-me-to-a-strong-password';
 -- GRANT ALL PRIVILEGES ON flowkit_admin.* TO 'flowkit_admin'@'%';

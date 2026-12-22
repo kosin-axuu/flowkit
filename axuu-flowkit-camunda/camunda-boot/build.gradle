@@ -2,8 +2,13 @@ plugins {
     id 'org.springframework.boot'
     id 'io.spring.dependency-management'
 }
+// 定制打包开关：默认包含 camunda-tour 巡展模块；生产精简打包可传 -PincludeTour=false 移除巡展依赖
+def includeTour = (findProperty('includeTour') ?: 'true').toString().toBoolean()
+
 dependencies {
-    implementation project(':axuu-flowkit-camunda:camunda-tour')
+    if (includeTour) {
+        implementation project(':axuu-flowkit-camunda:camunda-tour')
+    }
     implementation project(':axuu-flowkit-camunda:camunda-open')
     implementation project(':axuu-flowkit-camunda:camunda-bridge')
     implementation libs.camunda.spring.boot.starter

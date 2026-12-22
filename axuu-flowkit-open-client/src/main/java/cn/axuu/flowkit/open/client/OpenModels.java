@@ -48,23 +48,36 @@ public final class OpenModels {
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record StartInstanceReq(
-            String processKey, String businessKey, String callbackUrl, Map<String, Object> variables) {
+            String processKey, String businessKey, String callbackUrl,
+            Map<String, Object> variables, Map<String, Object> nodeAssignees) {
+        public StartInstanceReq(String processKey, String businessKey, String callbackUrl, Map<String, Object> variables) {
+            this(processKey, businessKey, callbackUrl, variables, null);
+        }
+
         public StartInstanceReq(String processKey, String businessKey, Map<String, Object> variables) {
-            this(processKey, businessKey, null, variables);
+            this(processKey, businessKey, null, variables, null);
         }
     }
 
     /**
      * 办理（完成）任务请求体（{@code POST /api/open/tasks/{taskId}/complete}）。
      *
-     * @param message   审批意见（选填）
-     * @param variables 提交变量（选填，如 {@code {"approved": true}}）
-     * @param ccUsers   同步抄送人账号列表（选填）
+     * @param message           审批意见（选填）
+     * @param variables         提交变量（选填，如 {@code {"approved": true}}）
+     * @param ccUsers           同步抄送人账号列表（选填）
+     * @param nextNodeAssignees 审批后按节点 key 动态指定/覆盖后续节点处理人（选填）
+     * @param nextAssignees     直接指定即将产生的下一节点处理人列表（选填）
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record CompleteTaskReq(String message, Map<String, Object> variables, List<String> ccUsers) {
+    public record CompleteTaskReq(
+            String message, Map<String, Object> variables, List<String> ccUsers,
+            Map<String, Object> nextNodeAssignees, List<String> nextAssignees) {
+        public CompleteTaskReq(String message, Map<String, Object> variables, List<String> ccUsers) {
+            this(message, variables, ccUsers, null, null);
+        }
+
         public CompleteTaskReq(String message, Map<String, Object> variables) {
-            this(message, variables, null);
+            this(message, variables, null, null, null);
         }
     }
 

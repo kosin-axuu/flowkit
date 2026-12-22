@@ -27,15 +27,31 @@ const modeler = shallowRef<any>()
 
 function ns() { return props.engine === 'camunda' ? 'camunda' : 'flowable' }
 
+async function loadDiagram(rawXml?: string) {
+  if (!modeler.value) return
+  const xml = rawXml || (await import('@/utils/bpmXml')).diagramXml(props.engine)
+  try {
+    await modeler.value.importXML(ensureDiagram(xml))
+    try { modeler.value.get('canvas').zoom('fit-viewport', 'auto') } catch {}
+  } catch (e: any) {
+    ElMessage.error('流程导入失败：' + e.message)
+  }
+}
+
 onMounted(async () => {
-  modeler.value = new BpmnModeler({ container: canvasRef.value, moddleExtensions: { flowable: flowableModdle, camunda: camundaModdle } })
-  const xml = props.xml || (await import('@/utils/bpmXml')).diagramXml(props.engine)
-  try { await modeler.value.importXML(ensureDiagram(xml)) } catch (e: any) { ElMessage.error('流程导入失败：' + e.message) }
+  const moddleExtensions: Record<string, any> = props.engine === 'camunda'
+    ? { camunda: camundaModdle }
+    : { flowable: flowableModdle }
+  modeler.value = new BpmnModeler({ container: canvasRef.value, moddleExtensions })
+  await loadDiagram(props.xml)
   modeler.value.get('eventBus').on('selection.changed', (e: any) => {
     const el = e.newSelection && e.newSelection.length === 1 ? e.newSelection[0] : null
     emit('selection', el ? describe(el) : null)
   })
   modeler.value.get('commandStack').on('stackChanged', () => emit('dirty'))
+})
+watch(() => props.xml, (val, oldVal) => {
+  if (val && val !== oldVal) loadDiagram(val)
 })
 onBeforeUnmount(() => modeler.value?.destroy())
 
@@ -108,7 +124,7 @@ async function getXml(): Promise<string> {
   const { xml } = await modeler.value!.saveXML({ format: true })
   return xml
 }
-async function setXml(xml: string) { await modeler.value!.importXML(xml) }
+async function setXml(xml: string) { await loadDiagram(xml) }
 
 defineExpose({ applyProps, addUrge, getXml, setXml, ns })
 </script>

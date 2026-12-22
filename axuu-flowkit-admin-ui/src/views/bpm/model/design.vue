@@ -12,7 +12,7 @@
       <el-button v-perm="'bpm:model:update'" type="primary" :loading="busy" @click="save">保存</el-button>
     </div>
     <div class="body">
-      <div class="canvas-col"><Designer ref="dRef" :xml="model.bpmnXml || ''" :engine="model.engine" @selection="sel = $event" /></div>
+      <div class="canvas-col"><Designer v-if="!boot" ref="dRef" :xml="model.bpmnXml || ''" :engine="model.engine" @selection="sel = $event" /></div>
       <div class="props">
         <h4>属性面板</h4>
         <template v-if="sel">
@@ -209,7 +209,11 @@ async function doValidate() {
     const r = await bpm.modelValidate(id)
     const es = r.errors || []; const ws = r.warnings || []
     if (!es.length && !ws.length) ElMessage.success('校验通过')
-    else ElMessageBox.alert(es.map((e: any) => '错误 行' + (e.line ?? '-') + '：' + e.message).join('<br>') + ws.map((w: any) => '警告：' + w.message).join('<br>'), '校验结果', { dangerouslyUseHTMLString: true })
+    else {
+      const errHtml = es.map((e: any) => '错误：' + (typeof e === 'string' ? e : ('行' + (e.line ?? '-') + ' ' + e.message))).join('<br>')
+      const warnHtml = ws.map((w: any) => '警告：' + (typeof w === 'string' ? w : w.message)).join('<br>')
+      ElMessageBox.alert([errHtml, warnHtml].filter(Boolean).join('<br>'), '校验结果', { dangerouslyUseHTMLString: true })
+    }
   } finally { busy.value = false }
 }
 async function doDeploy() {

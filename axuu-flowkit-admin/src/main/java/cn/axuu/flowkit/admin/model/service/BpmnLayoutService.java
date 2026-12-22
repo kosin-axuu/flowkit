@@ -8,7 +8,6 @@ import org.w3c.dom.Node;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -17,16 +16,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * BPMN DI 图形层服务端生成（M11 技术债正解）：凡经 admin 保存/部署的 XML 缺 BPMNPlane 时，
- * 在落库与部署前注入确定性自动布局（算法与前端 utils/ensureDiagram.ts v2 同构，
- * 离线验证用例见 tools/diagram-node-test）。引擎内定义从此自带图形层，bpmn-js 原生渲染，
- * 前端 ensureDiagram 退化为"外部导入图"的显示兜底。
+ * BPMN DI 图形层服务端生成（支持默认命名空间与 {@code bpmn:} 前缀、递归展开子流程、多边界事件水平分散与可变行列间距）。
+ * 凡经 admin 保存/导入/部署的 XML 缺 BPMNPlane 时自动注入确定性图形层，使 bpmn-js 原生完整渲染。
  */
 @Service
 public class BpmnLayoutService {
 
+    private static final Pattern CLOSE_DEF = Pattern.compile("</(?:[A-Za-z0-9_-]+:)?definitions\\s*>");
     private static final Map<String, int[]> SHAPE_SIZES = new HashMap<>();
 
     static {
@@ -41,11 +41,12 @@ public class BpmnLayoutService {
     }
 
     private static final Set<String> SKIP_TAGS = Set.of("extensionElements", "documentation", "incoming", "outgoing",
-            "laneSet", "property", "properties", "dataObjectReference", "dataStoreReference", "textAnnotation", "association", "group");
+            "laneSet", "property", "properties", "dataObjectReference", "dataStoreReference", "textAnnotation", "group");
 
     private static class FNode {
         String id, tag, attached;
         int w, h, depth, row;
+        LayoutResult subLayout;
 
         FNode(String id, String tag, int w, int h, String attached) {
             this.id = id;
@@ -63,7 +64,10 @@ public class BpmnLayoutService {
     private record Flow(String id, String from, String to) {
     }
 
-    private record Pos(int x, int y, int w, int h) {
+    private record Pos(int x, int y, int w, int h, boolean expanded) {
+    }
+
+    private record LayoutResult(Map<String, Pos> shapes, List<Flow> flows, int width, int height) {
     }
 
     /**
@@ -90,14 +94,46 @@ public class BpmnLayoutService {
                 .orElse(procs.isEmpty() ? null : procs.get(0));
         if (proc == null) throw new IllegalStateException("no process");
 
+        LayoutResult root = layoutContainer(proc, 120, 120);
+        if (root.shapes().isEmpty()) throw new IllegalStateException("no shapes");
+
+        StringBuilder shapes = new StringBuilder();
+        StringBuilder edges = new StringBuilder();
+        for (Map.Entry<String, Pos> e : root.shapes().entrySet()) {
+            Pos p = e.getValue();
+            shapes.append("<bpmndi:BPMNShape id=\"Auto_").append(esc(e.getKey())).append("_di\" bpmnElement=\"").append(esc(e.getKey())).append("\"");
+            if (p.expanded()) shapes.append(" isExpanded=\"true\"");
+            shapes.append("><dc:Bounds x=\"").append(p.x()).append("\" y=\"").append(p.y())
+                    .append("\" width=\"").append(p.w()).append("\" height=\"").append(p.h()).append("\" /></bpmndi:BPMNShape>");
+        }
+        for (Flow f : root.flows()) {
+            Pos s = root.shapes().get(f.from()), t = root.shapes().get(f.to());
+            if (s == null || t == null) continue;
+            List<int[]> pts = routeEdge(s, t);
+            edges.append("<bpmndi:BPMNEdge id=\"Auto_").append(esc(f.id())).append("_di\" bpmnElement=\"").append(esc(f.id())).append("\">");
+            for (int[] p : pts)
+                edges.append("<di:waypoint x=\"").append(p[0]).append("\" y=\"").append(p[1]).append("\" />");
+            edges.append("</bpmndi:BPMNEdge>");
+        }
+        String di = "<bpmndi:BPMNDiagram xmlns:bpmndi=\"http://www.omg.org/spec/BPMN/20100524/DI\" xmlns:dc=\"http://www.omg.org/spec/DD/20100524/DC\" xmlns:di=\"http://www.omg.org/spec/DD/20100524/DI\" id=\"AutoDiagram_1\"><bpmndi:BPMNPlane id=\"AutoPlane_1\" bpmnElement=\""
+                + esc(proc.getAttribute("id")) + "\">" + shapes + edges + "</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>";
+
+        Matcher m = CLOSE_DEF.matcher(xml);
+        int idx = -1;
+        while (m.find()) idx = m.start();
+        if (idx < 0) throw new IllegalStateException("bad definitions close tag");
+        return xml.substring(0, idx) + di + xml.substring(idx);
+    }
+
+    private LayoutResult layoutContainer(Element container, int originX, int originY) {
         Map<String, FNode> nodes = new LinkedHashMap<>();
         List<String> order = new ArrayList<>();
         List<Flow> flows = new ArrayList<>();
-        for (Node c = proc.getFirstChild(); c != null; c = c.getNextSibling()) {
+        for (Node c = container.getFirstChild(); c != null; c = c.getNextSibling()) {
             if (!(c instanceof Element el)) continue;
             String tag = el.getLocalName() == null ? "" : el.getLocalName();
             if (SKIP_TAGS.contains(tag)) continue;
-            if ("sequenceFlow".equals(tag)) {
+            if ("sequenceFlow".equals(tag) || "association".equals(tag)) {
                 String id = el.getAttribute("id");
                 if (!id.isEmpty()) flows.add(new Flow(id, el.getAttribute("sourceRef"), el.getAttribute("targetRef")));
                 continue;
@@ -107,57 +143,72 @@ public class BpmnLayoutService {
             String id = el.getAttribute("id");
             if (id.isEmpty() || nodes.containsKey(id)) continue;
             String att = el.getAttribute("attachedToRef");
-            nodes.put(id, new FNode(id, tag, size[0], size[1], att.isEmpty() ? null : att));
+            FNode node = new FNode(id, tag, size[0], size[1], att.isEmpty() ? null : att);
+            if ("subProcess".equals(tag) || "transaction".equals(tag)) {
+                LayoutResult sub = layoutContainer(el, 32, 42);
+                if (!sub.shapes().isEmpty()) {
+                    node.subLayout = sub;
+                    node.w = Math.max(size[0], sub.width() + 32);
+                    node.h = Math.max(size[1], sub.height() + 32);
+                }
+            }
+            nodes.put(id, node);
             order.add(id);
         }
-        if (nodes.isEmpty()) throw new IllegalStateException("no shapes");
+        if (nodes.isEmpty()) return new LayoutResult(Map.of(), List.of(), 0, 0);
 
-        // —— 主链 rank（start BFS，两端非边界）+ 正向边最长路径分层（退回环不参与） ——
+        // 主链 rank + 最长路径分层
         Map<String, List<String>> adj = new HashMap<>();
         for (Flow f : flows) {
             FNode s = nodes.get(f.from()), t = nodes.get(f.to());
             if (s == null || t == null || s.boundary() || t.boundary()) continue;
-            adj.computeIfAbsent(f.from, k -> new ArrayList<>()).add(f.to);
+            adj.computeIfAbsent(f.from(), k -> new ArrayList<>()).add(f.to());
         }
         Set<String> mainSet = new HashSet<>();
         Map<String, Integer> rank = new HashMap<>();
         List<String> queue = new ArrayList<>();
-        for (FNode n : nodes.values())
+        for (FNode n : nodes.values()) {
             if ("startEvent".equals(n.tag)) {
                 queue.add(n.id);
                 rank.put(n.id, 0);
                 mainSet.add(n.id);
             }
+        }
         while (!queue.isEmpty()) {
             List<String> next = new ArrayList<>();
-            for (String id : queue)
-                for (String t : adj.getOrDefault(id, List.of()))
+            for (String id : queue) {
+                for (String t : adj.getOrDefault(id, List.of())) {
                     if (mainSet.add(t)) {
                         rank.put(t, rank.getOrDefault(id, 0) + 1);
                         next.add(t);
                     }
+                }
+            }
             queue = next;
         }
-        if (mainSet.isEmpty()) for (FNode n : nodes.values())
-            if (!n.boundary()) {
-                mainSet.add(n.id);
-                rank.put(n.id, 0);
+        if (mainSet.isEmpty()) {
+            for (FNode n : nodes.values()) {
+                if (!n.boundary()) {
+                    mainSet.add(n.id);
+                    rank.put(n.id, 0);
+                }
             }
+        }
         for (FNode n : nodes.values()) n.depth = rank.getOrDefault(n.id, 0);
         List<FNode> mainSorted = new ArrayList<>();
         for (FNode n : nodes.values()) if (mainSet.contains(n.id)) mainSorted.add(n);
         mainSorted.sort(Comparator.comparingInt(a -> rank.getOrDefault(a.id, 0)));
         for (FNode n : mainSorted) {
             for (Flow f : flows) {
-                if (!f.to.equals(n.id)) continue;
-                FNode s = nodes.get(f.from);
-                if (s == null || s.boundary() || n.boundary() || !mainSet.contains(f.from) || rank.getOrDefault(f.from, 0) >= rank.getOrDefault(n.id, 0))
-                    continue;
+                if (!f.to().equals(n.id)) continue;
+                FNode s = nodes.get(f.from());
+                if (s == null || s.boundary() || n.boundary() || !mainSet.contains(f.from())
+                        || rank.getOrDefault(f.from(), 0) >= rank.getOrDefault(n.id, 0)) continue;
                 if (n.depth < s.depth + 1) n.depth = s.depth + 1;
             }
         }
 
-        // —— 边界事件支路各占一行，下游顺延；未认领孤立节点排主链尾 ——
+        // 边界事件支路
         Set<String> claimed = new HashSet<>(mainSet);
         int sideRow = 0;
         for (FNode b : nodes.values()) {
@@ -171,8 +222,8 @@ public class BpmnLayoutService {
             while (moved) {
                 moved = false;
                 for (Flow f : flows) {
-                    if (!claimed.contains(f.from) || !nodes.containsKey(f.to) || claimed.contains(f.to)) continue;
-                    FNode s = nodes.get(f.from), t = nodes.get(f.to);
+                    if (!claimed.contains(f.from()) || !nodes.containsKey(f.to()) || claimed.contains(f.to())) continue;
+                    FNode s = nodes.get(f.from()), t = nodes.get(f.to());
                     if (t.boundary() || s.row != sideRow) continue;
                     t.row = sideRow;
                     t.depth = s.depth + 1;
@@ -181,69 +232,129 @@ public class BpmnLayoutService {
                 }
             }
         }
-        int maxMain = 0;
-        for (FNode n : nodes.values()) if (n.row == 0) maxMain = Math.max(maxMain, n.depth);
-        int nxt = maxMain + 1;
-        for (String id : order)
+        // 孤立节点（如事件子流程、补偿处理器）放到最下行避免与主链重叠
+        int orphanRow = sideRow + 1;
+        int orphanCol = 0;
+        for (String id : order) {
             if (!claimed.contains(id)) {
                 FNode n = nodes.get(id);
-                n.row = 0;
-                n.depth = nxt++;
+                n.row = orphanRow;
+                n.depth = orphanCol++;
                 claimed.add(id);
             }
+        }
 
-        // —— 坐标（常量与 JS 版一致：COL180/BASE170/ROWGAP190/MARGINX150/BAND100/STACK110） ——
-        Map<String, Pos> pos = new LinkedHashMap<>();
-        Map<String, Integer> cell = new HashMap<>();
+        // 按实际尺寸计算可变列宽与可变行高，保证展开的子流程不与相邻节点重叠
         List<FNode> grid = new ArrayList<>();
         for (FNode n : nodes.values()) if (!n.boundary()) grid.add(n);
-        grid.sort((a, b) -> a.row != b.row ? a.row - b.row : (a.depth != b.depth ? a.depth - b.depth : order.indexOf(a.id) - order.indexOf(b.id)));
+        grid.sort((a, b) -> a.row != b.row ? a.row - b.row
+                : (a.depth != b.depth ? a.depth - b.depth : order.indexOf(a.id) - order.indexOf(b.id)));
+
+        Map<Integer, Integer> colW = new HashMap<>();
+        Map<String, List<FNode>> cells = new LinkedHashMap<>();
         for (FNode n : grid) {
-            String key = n.depth + ":" + n.row;
-            int idx = cell.getOrDefault(key, 0);
-            cell.put(key, idx + 1);
-            int x = 150 + n.depth * 180 + (100 - n.w) / 2;
-            int y = 170 + n.row * 190 + (100 - n.h) / 2 + idx * 110;
-            pos.put(n.id, new Pos(x, y, n.w, n.h));
+            colW.merge(n.depth, Math.max(100, n.w), Math::max);
+            cells.computeIfAbsent(n.depth + ":" + n.row, k -> new ArrayList<>()).add(n);
         }
-        for (FNode b : nodes.values()) {
-            if (!b.boundary()) continue;
-            Pos host = b.attached == null ? null : pos.get(b.attached);
-            pos.put(b.id, host == null ? new Pos(150 + b.depth * 180, 170 + b.row * 190, b.w, b.h)
-                    : new Pos(host.x + host.w / 2 - b.w / 2, host.y + host.h - 18, b.w, b.h));
+        Map<Integer, Integer> rowH = new HashMap<>();
+        for (List<FNode> cellNodes : cells.values()) {
+            int sumH = 0;
+            int r = cellNodes.get(0).row;
+            for (int i = 0; i < cellNodes.size(); i++) {
+                if (i > 0) sumH += 30;
+                sumH += cellNodes.get(i).h;
+            }
+            rowH.merge(r, Math.max(100, sumH), Math::max);
         }
 
-        // —— DI 片段：正向边直连、回退/同列底绕 ——
-        StringBuilder shapes = new StringBuilder(), edges = new StringBuilder();
-        for (Map.Entry<String, Pos> e : pos.entrySet()) {
-            Pos p = e.getValue();
-            shapes.append("<bpmndi:BPMNShape id=\"Auto_").append(esc(e.getKey())).append("_di\" bpmnElement=\"").append(esc(e.getKey()))
-                    .append("\"><dc:Bounds x=\"").append(p.x).append("\" y=\"").append(p.y).append("\" width=\"").append(p.w).append("\" height=\"").append(p.h).append("\" /></bpmndi:BPMNShape>");
+        int maxCol = colW.keySet().stream().mapToInt(Integer::intValue).max().orElse(0);
+        int maxRow = rowH.keySet().stream().mapToInt(Integer::intValue).max().orElse(0);
+        Map<Integer, Integer> colX = new HashMap<>();
+        int cx = originX;
+        for (int c = 0; c <= maxCol; c++) {
+            colX.put(c, cx);
+            cx += colW.getOrDefault(c, 100) + 70;
         }
-        for (Flow f : flows) {
-            Pos s = pos.get(f.from), t = pos.get(f.to);
-            if (s == null || t == null) continue;
-            List<int[]> pts = new ArrayList<>();
-            if (t.x >= s.x + s.w - 2) {
-                pts.add(new int[]{s.x + s.w, s.y + s.h / 2});
-                pts.add(new int[]{t.x, t.y + t.h / 2});
-            } else {
-                int midY = Math.max(s.y + s.h, t.y + t.h) + 34;
-                pts.add(new int[]{s.x + s.w / 2, s.y + s.h});
-                pts.add(new int[]{s.x + s.w / 2, midY});
-                pts.add(new int[]{t.x + t.w / 2, midY});
-                pts.add(new int[]{t.x + t.w / 2, t.y + t.h});
+        Map<Integer, Integer> rowY = new HashMap<>();
+        int cy = originY;
+        for (int r = 0; r <= maxRow; r++) {
+            rowY.put(r, cy);
+            cy += rowH.getOrDefault(r, 100) + 70;
+        }
+
+        Map<String, Pos> directPos = new LinkedHashMap<>();
+        for (List<FNode> cellNodes : cells.values()) {
+            int col = cellNodes.get(0).depth;
+            int row = cellNodes.get(0).row;
+            int cw = colW.getOrDefault(col, 100);
+            int totalH = 0;
+            for (int i = 0; i < cellNodes.size(); i++) totalH += cellNodes.get(i).h + (i > 0 ? 30 : 0);
+            int curY = rowY.get(row) + Math.max(0, (rowH.get(row) - totalH) / 2);
+            for (FNode n : cellNodes) {
+                int nx = colX.get(col) + (cw - n.w) / 2;
+                directPos.put(n.id, new Pos(nx, curY, n.w, n.h, n.subLayout != null));
+                curY += n.h + 30;
             }
-            edges.append("<bpmndi:BPMNEdge id=\"Auto_").append(esc(f.id)).append("_di\" bpmnElement=\"").append(esc(f.id)).append("\">");
-            for (int[] p : pts)
-                edges.append("<di:waypoint x=\"").append(p[0]).append("\" y=\"").append(p[1]).append("\" />");
-            edges.append("</bpmndi:BPMNEdge>");
         }
-        String di = "<bpmndi:BPMNDiagram xmlns:bpmndi=\"http://www.omg.org/spec/BPMN/20100524/DI\" xmlns:dc=\"http://www.omg.org/spec/DD/20100524/DC\" xmlns:di=\"http://www.omg.org/spec/DD/20100524/DI\" id=\"AutoDiagram_1\"><bpmndi:BPMNPlane id=\"AutoPlane_1\" bpmnElement=\""
-                + esc(proc.getAttribute("id")) + "\">" + shapes + edges + "</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>";
-        int idx = xml.lastIndexOf("</definitions>");
-        if (idx < 0) throw new IllegalStateException("bad definitions close tag");
-        return xml.substring(0, idx) + di + xml.substring(idx);
+
+        // 多边界事件按宿主底边均匀分布
+        Map<String, List<FNode>> byHost = new LinkedHashMap<>();
+        for (FNode b : nodes.values()) {
+            if (b.boundary()) byHost.computeIfAbsent(b.attached == null ? "" : b.attached, k -> new ArrayList<>()).add(b);
+        }
+        for (Map.Entry<String, List<FNode>> entry : byHost.entrySet()) {
+            Pos host = directPos.get(entry.getKey());
+            List<FNode> list = entry.getValue();
+            for (int i = 0; i < list.size(); i++) {
+                FNode b = list.get(i);
+                if (host != null) {
+                    int bx = host.x() + (int) Math.round((i + 1.0) * host.w() / (list.size() + 1.0)) - b.w / 2;
+                    int by = host.y() + host.h() - b.h / 2;
+                    directPos.put(b.id, new Pos(bx, by, b.w, b.h, false));
+                } else {
+                    directPos.put(b.id, new Pos(colX.getOrDefault(b.depth, originX), rowY.getOrDefault(b.row, originY), b.w, b.h, false));
+                }
+            }
+        }
+
+        // 合并当前层与所有展开子流程的绝对坐标图形与连线
+        Map<String, Pos> allShapes = new LinkedHashMap<>();
+        List<Flow> allFlows = new ArrayList<>(flows);
+        int maxX = originX, maxY = originY;
+        for (FNode n : nodes.values()) {
+            Pos p = directPos.get(n.id);
+            if (p == null) continue;
+            allShapes.put(n.id, p);
+            maxX = Math.max(maxX, p.x() + p.w());
+            maxY = Math.max(maxY, p.y() + p.h());
+            if (n.subLayout != null) {
+                for (Map.Entry<String, Pos> subE : n.subLayout.shapes().entrySet()) {
+                    Pos sp = subE.getValue();
+                    allShapes.put(subE.getKey(), new Pos(p.x() + sp.x(), p.y() + sp.y(), sp.w(), sp.h(), sp.expanded()));
+                }
+                allFlows.addAll(n.subLayout.flows());
+            }
+        }
+        return new LayoutResult(allShapes, allFlows, maxX, maxY);
+    }
+
+    private static List<int[]> routeEdge(Pos s, Pos t) {
+        List<int[]> pts = new ArrayList<>();
+        if (t.x() >= s.x() + s.w() - 2) {
+            pts.add(new int[]{s.x() + s.w(), s.y() + s.h() / 2});
+            pts.add(new int[]{t.x(), t.y() + t.h() / 2});
+        } else if (t.y() >= s.y() + s.h() - 2) {
+            pts.add(new int[]{s.x() + s.w() / 2, s.y() + s.h()});
+            pts.add(new int[]{s.x() + s.w() / 2, t.y() + t.h() / 2});
+            pts.add(new int[]{t.x(), t.y() + t.h() / 2});
+        } else {
+            int midY = Math.max(s.y() + s.h(), t.y() + t.h()) + 30;
+            pts.add(new int[]{s.x() + s.w() / 2, s.y() + s.h()});
+            pts.add(new int[]{s.x() + s.w() / 2, midY});
+            pts.add(new int[]{t.x() + t.w() / 2, midY});
+            pts.add(new int[]{t.x() + t.w() / 2, t.y() + t.h()});
+        }
+        return pts;
     }
 
     private static int[] sizeOf(String tag) {

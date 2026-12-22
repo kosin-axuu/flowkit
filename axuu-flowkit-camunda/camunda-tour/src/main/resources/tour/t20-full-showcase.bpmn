@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  targetNamespace="http://flowkit.kosin.com/tour">
+  <bpmn:message id="msgShowcaseCancel" name="msg-showcase-cancel"/>
+  <bpmn:signal id="sigShowcaseAudit" name="sig-showcase-audit"/>
+  <bpmn:error id="errShowcasePay" name="ERR-INBOUND-FAIL" errorCode="ERR-INBOUND-FAIL"/>
+
+  <!--
+    T20 全景综合技术巡展：企业重大采购与应急熔断审批流
+    单流程串联 15+ 项引擎原生技术：
+      ExecutionListener / ScriptTask(Groovy) / DMN BusinessRuleTask / ExclusiveGateway /
+      Embedded SubProcess / ParallelGateway / Parallel Multi-Instance UserTask / TaskListener /
+      CandidateGroup / Non-interrupting Timer Boundary / Terminate End Event /
+      Interrupting Message Boundary / Camunda Conditional Boundary Event /
+      Non-interrupting Signal Event SubProcess / ReceiveTask / Error Boundary + Compensation
+  -->
+  <bpmn:process id="t20-full-showcase" camunda:historyTimeToLive="P365D"
+                name="T20 全景综合巡展：重大采购与应急熔断审批" isExecutable="true">
+
+    <bpmn:startEvent id="start" name="发起采购申请">
+      <bpmn:extensionElements>
+        <camunda:executionListener event="start" delegateExpression="${tourExecutionListener}"/>
+      </bpmn:extensionElements>
+    </bpmn:startEvent>
+
+    <bpmn:scriptTask id="prepScript" name="Groovy 预处理与含税金额计算" scriptFormat="groovy">
+      <bpmn:script><![CDATA[
+def amt = execution.getVariable('amount')
+double baseAmt = (amt != null) ? Double.parseDouble(amt.toString()) : 800000.0d
+def rateObj = execution.getVariable('taxRate')
+double rate = (rateObj != null) ? Double.parseDouble(rateObj.toString()) : 0.06d
+execution.setVariable('amount', baseAmt)
+execution.setVariable('totalAmount', Math.round(baseAmt * (1.0d + rate) * 100.0d) / 100.0d)
+if (execution.getVariable('reviewers') == null) {
+  execution.setVariable('reviewers', ['zhang', 'li'])
+}
+if (execution.getVariable('approved') == null) {
+  execution.setVariable('approved', true)
+}
+if (execution.getVariable('riskAlert') == null) {
+  execution.setVariable('riskAlert', false)
+}
+if (execution.getVariable('triggerError') == null) {
+  execution.setVariable('triggerError', false)
+}
+execution.setVariable('note', 'showcase-prepared:' + baseAmt)
+      ]]></bpmn:script>
+    </bpmn:scriptTask>
+
+    <bpmn:businessRuleTask id="dmnTier" name="DMN 决策表：金额自动定级"
+                           camunda:decisionRef="amountTier"
+                           camunda:resultVariable="tier"
+                           camunda:mapDecisionResult="singleEntry"/>
+
+    <bpmn:exclusiveGateway id="gwTier" name="按 DMN 档位路由" default="flowMajor"/>
+
+    <!-- 小额快速通道 -->
+    <bpmn:userTask id="fastApprove" name="小额快速审批（部门经理）" camunda:assignee="boss">
+      <bpmn:extensionElements>
+        <camunda:taskListener event="create" delegateExpression="${tourTaskListener}"/>
+        <camunda:taskListener event="complete" delegateExpression="${tourTaskListener}"/>
+      </bpmn:extensionElements>
+    </bpmn:userTask>
+
+    <!-- 重大采购并行评审子流程 -->
+    <bpmn:subProcess id="reviewSubProcess" name="重大采购并行评审子流程">
+      <bpmn:startEvent id="subStart"/>
+      <bpmn:parallelGateway id="pgSplit" name="并行拆分"/>
+
+      <bpmn:userTask id="multiReview" name="技术/业务多人并行会签" camunda:assignee="${reviewer}">
+        <bpmn:extensionElements>
+          <camunda:taskListener event="create" delegateExpression="${tourTaskListener}"/>
+          <camunda:taskListener event="complete" delegateExpression="${tourTaskListener}"/>
+        </bpmn:extensionElements>
+        <bpmn:multiInstanceLoopCharacteristics isSequential="false"
+                                               camunda:collection="reviewers"
+                                               camunda:elementVariable="reviewer"/>
+      </bpmn:userTask>
+
+      <bpmn:userTask id="legalCheck" name="财务/法务合规复核（候选组）" camunda:candidateGroups="finance">
+        <bpmn:extensionElements>
+          <camunda:taskListener event="create" delegateExpression="${tourTaskListener}"/>
+        </bpmn:extensionElements>
+      </bpmn:userTask>
+
+      <bpmn:boundaryEvent id="timerUrge" name="超时催办（非中断）" attachedToRef="legalCheck" cancelActivity="false">
+        <bpmn:timerEventDefinition>
+          <bpmn:timeDuration>PT1H</bpmn:timeDuration>
+        </bpmn:timerEventDefinition>
+      </bpmn:boundaryEvent>
+      <bpmn:serviceTask id="urgeNotify" name="超时催办通知" camunda:delegateExpression="${echoDelegate}"/>
+      <bpmn:endEvent id="endUrge"/>
+
+      <bpmn:parallelGateway id="pgJoin" name="并行汇聚"/>
+      <bpmn:exclusiveGateway id="gwSubResult" name="评审是否通过" default="flowSubPass"/>
+      <bpmn:endEvent id="subEnd" name="评审通过"/>
+      <bpmn:endEvent id="subTerminate" name="评审否决（终止事件）">
+        <bpmn:terminateEventDefinition/>
+      </bpmn:endEvent>
+
+      <bpmn:sequenceFlow id="sf1" sourceRef="subStart" targetRef="pgSplit"/>
+      <bpmn:sequenceFlow id="sf2" sourceRef="pgSplit" targetRef="multiReview"/>
+      <bpmn:sequenceFlow id="sf3" sourceRef="pgSplit" targetRef="legalCheck"/>
+      <bpmn:sequenceFlow id="sf4" sourceRef="multiReview" targetRef="pgJoin"/>
+      <bpmn:sequenceFlow id="sf5" sourceRef="legalCheck" targetRef="pgJoin"/>
+      <bpmn:sequenceFlow id="sf6" sourceRef="timerUrge" targetRef="urgeNotify"/>
+      <bpmn:sequenceFlow id="sf7" sourceRef="urgeNotify" targetRef="endUrge"/>
+      <bpmn:sequenceFlow id="sf8" sourceRef="pgJoin" targetRef="gwSubResult"/>
+      <bpmn:sequenceFlow id="sfReject" sourceRef="gwSubResult" targetRef="subTerminate">
+        <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved == false}</bpmn:conditionExpression>
+      </bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="flowSubPass" sourceRef="gwSubResult" targetRef="subEnd"/>
+    </bpmn:subProcess>
+
+    <!-- 边界事件 1：紧急撤单消息（中断子流程） -->
+    <bpmn:boundaryEvent id="msgCancelCatch" name="紧急撤单消息" attachedToRef="reviewSubProcess" cancelActivity="true">
+      <bpmn:messageEventDefinition messageRef="msgShowcaseCancel"/>
+    </bpmn:boundaryEvent>
+    <bpmn:serviceTask id="cancelHandle" name="撤单清理登记" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="endCanceled" name="已撤单结束"/>
+
+    <!-- 边界事件 2（Camunda 独门）：条件边界事件（riskAlert == true 时自动风控拦截） -->
+    <bpmn:boundaryEvent id="condRiskCatch" name="高风险条件熔断" attachedToRef="reviewSubProcess" cancelActivity="true">
+      <bpmn:conditionalEventDefinition camunda:variableName="riskAlert">
+        <bpmn:condition xsi:type="bpmn:tFormalExpression">${riskAlert == true}</bpmn:condition>
+      </bpmn:conditionalEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:serviceTask id="riskIntercept" name="风控熔断拦截" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="endRisk" name="风控熔断结束"/>
+
+    <!-- 汇合网关：判断整体审批结果 -->
+    <bpmn:exclusiveGateway id="gwAfterReview" name="是否进入打款阶段" default="flowToPay"/>
+    <bpmn:endEvent id="endRejected" name="审批驳回终止">
+      <bpmn:terminateEventDefinition/>
+    </bpmn:endEvent>
+
+    <!-- ReceiveTask：等待外部财务/ERP 打款回调唤醒 -->
+    <bpmn:receiveTask id="waitPayment" name="等待财务/ERP 打款回执（ReceiveTask）"/>
+
+    <!-- 核销与补偿子流程 -->
+    <bpmn:subProcess id="settleSub" name="入账核销与异常补偿子流程">
+      <bpmn:startEvent id="settleStart"/>
+      <bpmn:serviceTask id="bookLedger" name="预记采购台账" camunda:delegateExpression="${echoDelegate}"/>
+      <bpmn:boundaryEvent id="compCatch" attachedToRef="bookLedger">
+        <bpmn:compensateEventDefinition/>
+      </bpmn:boundaryEvent>
+      <bpmn:serviceTask id="compRollback" name="补偿：冲销采购台账" isForCompensation="true"
+                        camunda:delegateExpression="${compensateResetDelegate}"/>
+      <bpmn:serviceTask id="confirmPayment" name="校验银行回执（可抛错）" camunda:delegateExpression="${errorThrowDelegate}"/>
+      <bpmn:endEvent id="settleEnd"/>
+
+      <bpmn:sequenceFlow id="st1" sourceRef="settleStart" targetRef="bookLedger"/>
+      <bpmn:sequenceFlow id="st2" sourceRef="bookLedger" targetRef="confirmPayment"/>
+      <bpmn:sequenceFlow id="st3" sourceRef="confirmPayment" targetRef="settleEnd"/>
+      <bpmn:association id="assocComp" sourceRef="compCatch" targetRef="compRollback"/>
+    </bpmn:subProcess>
+
+    <bpmn:boundaryEvent id="errPayCatch" name="捕获核销异常" attachedToRef="settleSub">
+      <bpmn:errorEventDefinition errorRef="errShowcasePay"/>
+    </bpmn:boundaryEvent>
+    <bpmn:intermediateThrowEvent id="throwComp" name="触发台账补偿">
+      <bpmn:compensateEventDefinition/>
+    </bpmn:intermediateThrowEvent>
+    <bpmn:endEvent id="endPayErr" name="核销异常已补偿"/>
+
+    <bpmn:serviceTask id="archiveTask" name="采购归档完成" camunda:delegateExpression="${echoDelegate}"/>
+    <bpmn:endEvent id="endSuccess" name="采购全链路完成"/>
+
+    <!-- 事件子流程：非中断合规抽查信号（随时广播不打断主流程） -->
+    <bpmn:subProcess id="auditEventSub" name="合规抽查事件子流程（非中断）" triggeredByEvent="true">
+      <bpmn:startEvent id="startAuditSignal" isInterrupting="false">
+        <bpmn:signalEventDefinition signalRef="sigShowcaseAudit"/>
+      </bpmn:startEvent>
+      <bpmn:serviceTask id="auditLog" name="记录合规抽查快照" camunda:delegateExpression="${echoDelegate}"/>
+      <bpmn:endEvent id="endAuditSignal"/>
+      <bpmn:sequenceFlow id="af1" sourceRef="startAuditSignal" targetRef="auditLog"/>
+      <bpmn:sequenceFlow id="af2" sourceRef="auditLog" targetRef="endAuditSignal"/>
+    </bpmn:subProcess>
+
+    <!-- 主干连线 -->
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="prepScript"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="prepScript" targetRef="dmnTier"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="dmnTier" targetRef="gwTier"/>
+    <bpmn:sequenceFlow id="flowSmall" sourceRef="gwTier" targetRef="fastApprove">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${tier == 'SMALL'}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flowMajor" sourceRef="gwTier" targetRef="reviewSubProcess"/>
+    <bpmn:sequenceFlow id="f4a" sourceRef="fastApprove" targetRef="gwAfterReview"/>
+    <bpmn:sequenceFlow id="f4b" sourceRef="reviewSubProcess" targetRef="gwAfterReview"/>
+    <bpmn:sequenceFlow id="flowRejected" sourceRef="gwAfterReview" targetRef="endRejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved == false}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flowToPay" sourceRef="gwAfterReview" targetRef="waitPayment"/>
+    <bpmn:sequenceFlow id="f5" sourceRef="waitPayment" targetRef="settleSub"/>
+    <bpmn:sequenceFlow id="f6" sourceRef="settleSub" targetRef="archiveTask"/>
+    <bpmn:sequenceFlow id="f7" sourceRef="archiveTask" targetRef="endSuccess"/>
+    <bpmn:sequenceFlow id="fc1" sourceRef="msgCancelCatch" targetRef="cancelHandle"/>
+    <bpmn:sequenceFlow id="fc2" sourceRef="cancelHandle" targetRef="endCanceled"/>
+    <bpmn:sequenceFlow id="fr1" sourceRef="condRiskCatch" targetRef="riskIntercept"/>
+    <bpmn:sequenceFlow id="fr2" sourceRef="riskIntercept" targetRef="endRisk"/>
+    <bpmn:sequenceFlow id="fe1" sourceRef="errPayCatch" targetRef="throwComp"/>
+    <bpmn:sequenceFlow id="fe2" sourceRef="throwComp" targetRef="endPayErr"/>
+  </bpmn:process>
+</bpmn:definitions>

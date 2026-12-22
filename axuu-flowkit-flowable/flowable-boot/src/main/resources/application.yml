@@ -17,21 +17,38 @@ spring:
     hikari:
       transaction-isolation: TRANSACTION_READ_COMMITTED   # Camunda 强制要求 READ_COMMITTED（否则 ENGINE-12019），MySQL 默认是 REPEATABLE_READ
 
-# Flowable 聚合 starter 的真实键名（flowable.process.history-level 之类是不存在的键，已删）
-# 官方 REST（Flowable 7 已不再发布官方 Webapp）：
-#   流程 http://localhost:8082/process-api
-#   案例 http://localhost:8082/cmmn-api
-#   决策 http://localhost:8082/dmn-api
-#   身份 http://localhost:8082/idm-api
 flowable:
   database-schema-update: true       # ACT_* 表首启自动建
   history-level: audit               # T14 历史级别：audit（对照 Camunda full）
   async-executor-activate: true      # 异步检斤、定时提醒、消息投递都依赖它
 
 flowkit:
-  tour:
-    # 启动时是否自动部署 tour 技术巡展定义并写入演示用户/组；生产环境可设为 false
-    init-enabled: ${FLOWKIT_TOUR_INIT_ENABLED:true}
+  open:
+    # 接入申请审批流程定义 key（替代原 open_flow_binding 表；留空时亦可在管理端运行时动态绑定）
+    access-process-key: ${FLOWKIT_OPEN_ACCESS_PROCESS_KEY:}
+    database:
+      # 开放接入 7 张 open_* 表建表策略（对齐 camunda.bpm.database.schema-update）：true / false / create / create-drop / drop-create
+      # 设为 false 时请手工执行 flowable-open/src/main/resources/sql/open-schema-{type}.sql
+      schema-update: ${FLOWKIT_OPEN_DATABASE_SCHEMA_UPDATE:true}
+      # 可选数据库方言覆盖（留空自动跟随引擎识别）：mysql / postgres / oracle / sqlserver / h2
+      type: ${FLOWKIT_OPEN_DATABASE_TYPE:mysql}
+      # 可选表名前缀（如 fk_ -> fk_open_access_apply）
+      table-prefix: ${FLOWKIT_OPEN_DATABASE_TABLE_PREFIX:axuu_fk_}
+      # 可选数据库 Schema 名称
+      schema-name: ${FLOWKIT_OPEN_DATABASE_SCHEMA_NAME:flowkit_flowable}
+      # 是否启用 JDBC 批处理写入（不支持批处理的代理库可设为 false）
+      jdbc-batch-processing: ${FLOWKIT_OPEN_DATABASE_JDBC_BATCH_PROCESSING:true}
+    identity:
+      # 引擎自治组织模式：external（默认，不强制，使用方自管组织不校验处理人）| managed（启用内置人员/组织/角色/数据权限及校验）
+      mode: ${FLOWKIT_OPEN_IDENTITY_MODE:managed}
+      # managed 模式下启动流程时是否预校验传入处理人（nodeAssignees + BPMN 变量）
+      validate-on-start: ${FLOWKIT_OPEN_IDENTITY_VALIDATE_ON_START:true}
+      # managed 模式下任务创建时是否二次校验（覆盖动态下一节点及中途停用）
+      validate-on-task: ${FLOWKIT_OPEN_IDENTITY_VALIDATE_ON_TASK:true}
+      # 任务到达时处理人无效/已停用的兜底策略：REJECT | LEADER | UNASSIGNED
+      invalid-assignee-policy: ${FLOWKIT_OPEN_IDENTITY_INVALID_POLICY:REJECT}
+      # 是否自动将 open_org_user / open_org_role 投影至引擎原生 ACT_ID_* 表
+      sync-native-identity: ${FLOWKIT_OPEN_IDENTITY_SYNC_NATIVE:true}
   bridge:
     admin-base-url: ${FF_ADMIN_URL:http://localhost:8083}
     hook-secret: ${HOOK_SECRET:change-me-in-production-hook-secret}
