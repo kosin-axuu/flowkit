@@ -11,7 +11,7 @@ spring:
       - optional:file:../../application-local.yml
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/flowkit_example?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true
-    username: ${MYSQL_USER:flowkit_admin}
+    username: ${MYSQL_USER:flowkit_example}
     password: ${MYSQL_PASSWORD:change-me-mysql-password}
     driver-class-name: com.mysql.cj.jdbc.Driver
   sql:
