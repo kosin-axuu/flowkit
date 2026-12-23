@@ -1,6 +1,10 @@
 package cn.axuu.flowkit.admin.config;
 
 import cn.axuu.flowkit.admin.security.JwtAuthFilter;
+import cn.axuu.flowkit.admin.security.LocalUserDirectorySpi;
+import cn.axuu.flowkit.admin.security.UserDirectorySpi;
+import cn.axuu.flowkit.admin.system.mapper.SysUserMapper;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -24,6 +28,12 @@ public class SecurityConfig {
     @Bean
     public PasswordEncoder passwordEncoder() {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(UserDirectorySpi.class)
+    public UserDirectorySpi defaultUserDirectorySpi(SysUserMapper userMapper) {
+        return new LocalUserDirectorySpi(userMapper);
     }
 
     @Bean

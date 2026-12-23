@@ -5,16 +5,12 @@ import cn.axuu.flowkit.admin.system.entity.SysUser;
 import cn.axuu.flowkit.admin.system.mapper.SysUserMapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 /**
- * 默认本地用户目录实现（仅当宿主未提供自定义 {@link UserDirectorySpi} Bean 时生效，保证开箱即用）。
+ * 默认本地用户目录实现（由 {@code SecurityConfig} 在宿主未注册自定义 {@link UserDirectorySpi} 时按需装配，保证开箱即用）。
  */
-@Component
-@ConditionalOnMissingBean(UserDirectorySpi.class)
 public class LocalUserDirectorySpi implements UserDirectorySpi {
     private final SysUserMapper userMapper;
 
