@@ -1,7 +1,7 @@
 <template>
   <div class="ff-head">
     <div><h2>角色管理</h2>
-      <p class="desc">管理台菜单与按钮权限（仅用于 Admin 后台 RBAC，流程审批角色由各引擎独立维护）</p></div>
+      <p class="desc">管理台菜单与按钮权限（按全局统一账号 username 绑定角色成员，可对接公司 SSO / 用户中心）</p></div>
     <div class="spacer"></div>
   </div>
   <div class="page-card">
@@ -26,9 +26,10 @@
           <el-tag size="small" :type="statusTag(row.status)">{{ statusText(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="230" fixed="right">
+      <el-table-column label="操作" width="280" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" v-perm="'system:role:update'" @click="openForm(row)">编辑</el-button>
+          <el-button link type="success" v-perm="'system:role:update'" @click="openMembers(row)">成员授权</el-button>
           <el-button link type="warning" v-perm="'system:role:update'" @click="openPerms(row)">分配权限</el-button>
           <el-button link type="danger" v-perm="'system:role:delete'" @click="del(row)">删除</el-button>
         </template>
@@ -84,6 +85,22 @@
         <el-button type="primary" @click="savePerms">保存授权</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="md" :title="'成员授权 · ' + (curRole?.name || '')" width="520px">
+      <p style="margin:0 0 12px;font-size:12px;color:var(--color-ink-subtle)">
+        直接按公司统一登录账号（username）绑定该角色；可直接从目录选择或手动输入任意外部 SSO 账号。
+      </p>
+      <el-select v-model="memberUsernames" multiple filterable allow-create default-first-option
+                 :loading="dirLoading" placeholder="搜索或输入账号（如 admin、zhangsan）" style="width:100%">
+        <el-option v-for="u in dirUsers" :key="u.username"
+                   :label="u.nickname && u.nickname !== u.username ? `${u.nickname}（${u.username}）` : u.username"
+                   :value="u.username"/>
+      </el-select>
+      <template #footer>
+        <el-button @click="md=false">取消</el-button>
+        <el-button type="primary" @click="saveMembers">保存成员</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -100,10 +117,14 @@ const loading = ref(false)
 const dlg = ref(false)
 const form = reactive<any>({id: 0, code: '', name: '', sort: 0, dataScope: 'SELF', status: S_ON, remark: ''})
 const pd = ref(false);
+const md = ref(false);
 const curRole = ref<any>(null);
 const menuTreeData = ref<any[]>([]);
 const checkedLeafs = ref<number[]>([])
 const treeRef = ref<any>(null)
+const memberUsernames = ref<string[]>([])
+const dirUsers = ref<any[]>([])
+const dirLoading = ref(false)
 
 function scopeLabel(s: string) {
   return {ALL: '全部', DEPT: '本部门', SELF: '本人'}[s] || s
@@ -176,6 +197,28 @@ async function savePerms() {
   await api.roleAssignMenus(curRole.value.id, ids)
   ElMessage.success('已保存；该角色用户下次 /auth/me 生效');
   pd.value = false
+}
+
+async function openMembers(row: any) {
+  curRole.value = row
+  md.value = true
+  dirLoading.value = true
+  try {
+    const [members, users] = await Promise.all([
+      api.roleMembers(row.id),
+      api.directoryUsers('', 200).catch(() => [])
+    ])
+    memberUsernames.value = (Array.isArray(members) ? members : []).map((m: any) => m.username)
+    dirUsers.value = Array.isArray(users) ? users : []
+  } finally {
+    dirLoading.value = false
+  }
+}
+
+async function saveMembers() {
+  await api.roleAssignMembers(curRole.value.id, memberUsernames.value)
+  ElMessage.success('成员授权已保存')
+  md.value = false
 }
 
 onMounted(load)

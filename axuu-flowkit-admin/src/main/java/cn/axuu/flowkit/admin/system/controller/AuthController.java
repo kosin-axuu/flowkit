@@ -68,7 +68,6 @@ public class AuthController {
             throw new cn.axuu.flowkit.admin.common.BizException("SSO 未启用：请配置 flowkit.sso.* 并注册 SsoTicketVerifier 实现，或使用本地登录");
         }
         LoginPrincipal p = verifier.verify(body.get("ticket"));
-        return ApiResponse.ok(Map.of("token", jwtService.issue(p.id(), p.username()),
-                "user", Map.of("id", p.id(), "username", p.username(), "nickname", p.nickname())));
+        return ApiResponse.ok(auth.issueForExternalUser(p.username(), p.nickname()));
     }
 }

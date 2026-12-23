@@ -189,6 +189,26 @@ public class AdminProperties {
         private String loginEncryption = "rsa-oaep";
         private String rsaPrivateKey = "";
         private boolean migrateNoop = true; // M21：启动时 {noop}->bcrypt
+        /** 未在 Admin 显式分配角色的用户是否允许登录（true=允许并自动授予 defaultRole 公共角色；false=拒绝登录）。 */
+        private boolean allowUnassignedLogin = true;
+        /** allowUnassignedLogin=true 时，未显式分配角色的登录用户默认拥有的公共角色编码。 */
+        private String defaultRole = "approver";
+
+        public boolean isAllowUnassignedLogin() {
+            return allowUnassignedLogin;
+        }
+
+        public void setAllowUnassignedLogin(boolean v) {
+            allowUnassignedLogin = v;
+        }
+
+        public String getDefaultRole() {
+            return defaultRole;
+        }
+
+        public void setDefaultRole(String v) {
+            defaultRole = v;
+        }
 
         public boolean isMigrateNoop() {
             return migrateNoop;

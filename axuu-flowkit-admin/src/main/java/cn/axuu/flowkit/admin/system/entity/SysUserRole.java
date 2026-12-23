@@ -2,14 +2,14 @@ package cn.axuu.flowkit.admin.system.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 
-/** 关联表（复合主键，无独立 id；MP 全列 insert / wrapper delete）。 */
+/** 账号-角色关联表（按全局统一 username 绑定，不强依赖本地 sys_user.id）。 */
 @TableName("sys_user_role")
 public class SysUserRole {
-    public Long userId;
+    public String username;
     public Long roleId;
 
-    public Long getUserId() { return userId; }
-    public void setUserId(Long v) { userId = v; }
+    public String getUsername() { return username; }
+    public void setUsername(String v) { username = v; }
     public Long getRoleId() { return roleId; }
     public void setRoleId(Long v) { roleId = v; }
 }

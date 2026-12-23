@@ -37,6 +37,13 @@ export const roleUpdate = (id: number, data: any) => http.put('/system/roles/' +
 export const roleDelete = (id: number) => http.delete('/system/roles/' + id) as Promise<any>
 export const roleAssignMenus = (id: number, ids: number[]) =>
     http.put('/system/roles/' + id + '/menus', {ids}) as Promise<any>
+export const roleMembers = (id: number) => http.get('/system/roles/' + id + '/members') as Promise<any>
+export const roleAssignMembers = (id: number, usernames: string[]) =>
+    http.put('/system/roles/' + id + '/members', {usernames}) as Promise<any>
+
+// ---- 只读用户目录（委托后端 UserDirectorySpi，支持外部用户中心 / 本地兜底） ----
+export const directoryUsers = (keyword?: string, limit = 100) =>
+    http.get('/directory/users', {params: {keyword: keyword || undefined, limit}}) as Promise<any>
 
 // ---- 菜单 ----
 export const menuTree = () => http.get('/system/menus/tree') as Promise<any>

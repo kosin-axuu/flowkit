@@ -48,6 +48,10 @@ flowkit:
     login-encryption: rsa-oaep
     # 可选 PKCS#8 PEM 固定密钥（多实例/重启不换钥，建议用 RSA_PRIVATE_KEY 环境变量注入）；留空则每次启动自动生成 2048 位密钥
     rsa-private-key: ${RSA_PRIVATE_KEY:}
+    # 未在 Admin 显式分配管理角色的员工是否允许登录：true=允许并自动获得 default-role 公共角色；false=仅已授权人员可登录
+    allow-unassigned-login: ${FLOWKIT_ADMIN_ALLOW_UNASSIGNED_LOGIN:true}
+    # allow-unassigned-login=true 时授予的公共基础角色编码（默认 approver：仅可见个人工作台）
+    default-role: ${FLOWKIT_ADMIN_DEFAULT_ROLE:approver}
   sso:
     enabled: false            # true + 注册 SsoTicketVerifier 实现（OIDC/Keycloak 步骤见 README）
     provider: oidc

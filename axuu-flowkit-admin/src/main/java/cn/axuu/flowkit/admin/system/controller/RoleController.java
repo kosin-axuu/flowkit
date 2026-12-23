@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/system/roles")
@@ -56,4 +57,15 @@ public class RoleController {
     @PutMapping("/{id}/menus")
     @PreAuthorize("@perm.has('system:role:update')")
     public ApiResponse<Void> assignMenus(@PathVariable Long id, @RequestBody Reqs.IdsReq req) { service.assignMenus(id, req.ids()); return ApiResponse.ok(null); }
+
+    @GetMapping("/{id}/members")
+    @PreAuthorize("@perm.has('system:role:list')")
+    public ApiResponse<List<Map<String, Object>>> members(@PathVariable Long id) { return ApiResponse.ok(service.membersOf(id)); }
+
+    @PutMapping("/{id}/members")
+    @PreAuthorize("@perm.has('system:role:update')")
+    public ApiResponse<Void> assignMembers(@PathVariable Long id, @RequestBody Reqs.UsernamesReq req) {
+        service.assignMembers(id, req == null ? List.of() : req.usernames());
+        return ApiResponse.ok(null);
+    }
 }

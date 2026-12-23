@@ -40,6 +40,9 @@ public final class Reqs {
     public record IdsReq(List<Long> ids) {
     }
 
+    public record UsernamesReq(List<String> usernames) {
+    }
+
     public record PasswordReq(@NotBlank String newPassword) {
     }
 }

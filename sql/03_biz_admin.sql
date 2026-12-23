@@ -82,9 +82,9 @@ CREATE TABLE IF NOT EXISTS sys_role (
 );
 
 CREATE TABLE IF NOT EXISTS sys_user_role (
-  user_id BIGINT NOT NULL,
+  username VARCHAR(64) NOT NULL COMMENT '全局统一用户账号（对齐公司 SSO/用户中心及引擎 assignee）',
   role_id BIGINT NOT NULL,
-  PRIMARY KEY (user_id, role_id)
+  PRIMARY KEY (username, role_id)
 );
 
 CREATE TABLE IF NOT EXISTS sys_menu (
@@ -385,8 +385,8 @@ INSERT IGNORE INTO sys_role (id, code, name, sort, data_scope, status, remark) V
  (4,'ops_admin','流程运维管理员',4,'ALL',1,'定义运维与实例迁移'),
  (5,'viewer','观察者',5,'SELF',1,'只读列表');
 
-INSERT IGNORE INTO sys_user_role (user_id, role_id) VALUES
- (1,1),(5,2),(5,4),(2,3),(3,3),(4,3),(6,3),(7,3),(8,3),(9,3),(10,3),(11,3);
+INSERT IGNORE INTO sys_user_role (username, role_id) VALUES
+ ('admin',1),('boss',2),('boss',4),('zhang',3),('li',3),('wang',3),('vp1',3),('vp2',3),('vp3',3),('fin1',3),('keeper',3),('reg1',3);
 
 INSERT IGNORE INTO bpm_category (id, name, sort, status) VALUES
  (1,'立项审批',10,1),

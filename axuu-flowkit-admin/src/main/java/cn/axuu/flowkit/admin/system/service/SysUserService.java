@@ -59,7 +59,7 @@ public class SysUserService {
         SysUser u = mustGet(id);
         u.setPassword(null);
         List<Long> roleIds = new ArrayList<>();
-        userRoleMapper.selectList(new QueryWrapper<SysUserRole>().eq("user_id", id)).forEach(r -> roleIds.add(r.getRoleId()));
+        userRoleMapper.selectList(new QueryWrapper<SysUserRole>().eq("username", u.getUsername())).forEach(r -> roleIds.add(r.getRoleId()));
         List<Long> postIds = new ArrayList<>();
         userPostMapper.selectList(new QueryWrapper<SysUserPost>().eq("user_id", id)).forEach(r -> postIds.add(r.getPostId()));
         return Map.of("user", u, "roleIds", roleIds, "postIds", postIds);
@@ -85,7 +85,7 @@ public class SysUserService {
         } catch (org.springframework.dao.DuplicateKeyException e) {
             throw new BizException("账号已存在(含历史回收): " + req.username());
         }
-        replaceRelations(u.getId(), req.roleIds(), req.postIds());
+        replaceRelations(u.getId(), u.getUsername(), req.roleIds(), req.postIds());
         return u;
     }
 
@@ -100,14 +100,14 @@ public class SysUserService {
         u.setRemark(req.remark());
         if (req.password() != null && !req.password().isBlank()) u.setPassword(encoder.encode(crypto.open(req.password())));
         userMapper.updateById(u);
-        replaceRelations(id, req.roleIds(), req.postIds());
+        replaceRelations(id, u.getUsername(), req.roleIds(), req.postIds());
     }
 
     @Transactional
     public void delete(Long id) {
         SysUser u = mustGet(id);
         if ("admin".equals(u.getUsername())) throw new BizException("内置 admin 不可删除");
-        userRoleMapper.delete(new QueryWrapper<SysUserRole>().eq("user_id", id));
+        userRoleMapper.delete(new QueryWrapper<SysUserRole>().eq("username", u.getUsername()));
         userPostMapper.delete(new QueryWrapper<SysUserPost>().eq("user_id", id));
         userMapper.deleteById(id);
     }
@@ -126,11 +126,11 @@ public class SysUserService {
         return u;
     }
 
-    private void replaceRelations(Long userId, List<Long> roleIds, List<Long> postIds) {
-        userRoleMapper.delete(new QueryWrapper<SysUserRole>().eq("user_id", userId));
+    private void replaceRelations(Long userId, String username, List<Long> roleIds, List<Long> postIds) {
+        userRoleMapper.delete(new QueryWrapper<SysUserRole>().eq("username", username));
         if (roleIds != null) for (Long rid : roleIds) {
             SysUserRole ur = new SysUserRole();
-            ur.setUserId(userId);
+            ur.setUsername(username);
             ur.setRoleId(rid);
             userRoleMapper.insert(ur);
         }

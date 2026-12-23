@@ -279,8 +279,8 @@ async function loadEngineUsers(_engine: string) {
   userOpts.value = []
   userLoading.value = true
   try {
-    const res = await sys.userPage({page: 1, size: 200, status: 1})
-    userOpts.value = Array.isArray(res?.records) ? res.records : []
+    const list = await sys.directoryUsers('', 200)
+    userOpts.value = Array.isArray(list) ? list : []
   } catch {
     userOpts.value = []
   } finally {

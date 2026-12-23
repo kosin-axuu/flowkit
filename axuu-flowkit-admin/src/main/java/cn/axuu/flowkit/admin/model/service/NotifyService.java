@@ -99,8 +99,7 @@ public class NotifyService {
             if (role != null) {
                 for (cn.axuu.flowkit.admin.system.entity.SysUserRole ur : userRoleMapper.selectList(
                         new QueryWrapper<cn.axuu.flowkit.admin.system.entity.SysUserRole>().eq("role_id", role.getId()))) {
-                    SysUser u = userMapper.selectById(ur.getUserId());
-                    if (u != null && Constants.STATUS_ENABLED.equals(u.getStatus())) names.add(u.getUsername());
+                    if (ur.getUsername() != null && !ur.getUsername().isBlank()) names.add(ur.getUsername());
                 }
             }
         }

@@ -3,6 +3,7 @@ package cn.axuu.flowkit.admin.security;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import cn.axuu.flowkit.admin.common.BizException;
 import cn.axuu.flowkit.admin.common.Constants;
+import cn.axuu.flowkit.admin.config.AdminProperties;
 import cn.axuu.flowkit.admin.system.entity.SysMenu;
 import cn.axuu.flowkit.admin.system.entity.SysRole;
 import cn.axuu.flowkit.admin.system.entity.SysRoleMenu;
@@ -24,7 +25,12 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 登录与主体装配（密码 DelegatingPasswordEncoder：种子 {noop} 可登，新建用户存 {bcrypt}）。
+ * 登录与主体装配：
+ * <ul>
+ *   <li>本地密码登录支持 DelegatingPasswordEncoder（种子 {noop} 可登，新建用户存 {bcrypt}）；</li>
+ *   <li>SSO 外部认证（{@link #issueForExternalUser}）直接按全局统一 {@code username} 加载本平台 RBAC 角色与权限，不依赖本地 {@code sys_user}；</li>
+ *   <li>未在 Admin 分配过角色的员工受 {@code flowkit.security.allow-unassigned-login} 与 {@code default-role} 控制。</li>
+ * </ul>
  */
 @Service
 public class AuthService {
@@ -33,19 +39,25 @@ public class AuthService {
     private final SysRoleMapper roleMapper;
     private final SysRoleMenuMapper roleMenuMapper;
     private final SysMenuMapper menuMapper;
+    private final UserDirectorySpi userDirectory;
+    private final AdminProperties props;
     private final PasswordEncoder encoder;
     private final JwtService jwt;
     private final PasswordCrypto crypto;
 
     public AuthService(SysUserMapper userMapper, SysUserRoleMapper userRoleMapper, SysRoleMapper roleMapper,
-                       SysRoleMenuMapper roleMenuMapper, SysMenuMapper menuMapper, PasswordEncoder encoder, JwtService jwt, PasswordCrypto crypto) {
+                       SysRoleMenuMapper roleMenuMapper, SysMenuMapper menuMapper, UserDirectorySpi userDirectory,
+                       AdminProperties props, PasswordEncoder encoder, JwtService jwt, PasswordCrypto crypto) {
         this.userMapper = userMapper;
         this.userRoleMapper = userRoleMapper;
         this.roleMapper = roleMapper;
         this.roleMenuMapper = roleMenuMapper;
         this.menuMapper = menuMapper;
+        this.userDirectory = userDirectory;
+        this.props = props;
         this.encoder = encoder;
-        this.jwt = jwt; this.crypto = crypto;
+        this.jwt = jwt;
+        this.crypto = crypto;
     }
 
     public Map<String, Object> login(String username, String rawPassword) {
@@ -57,28 +69,77 @@ public class AuthService {
         if (!Constants.STATUS_ENABLED.equals(u.getStatus())) {
             throw new BizException("账号已停用");
         }
-        LoginPrincipal p = principalOf(u);
+        LoginPrincipal p = principalOf(u.getId(), u.getUsername(), u.getNickname(), u.getDeptId(), true);
+        return buildLoginResponse(p);
+    }
+
+    /** 供 SSO 外部统一认证登录签发 JWT：按 username 装配本后台角色与公共默认权限。 */
+    public Map<String, Object> issueForExternalUser(String username, String fallbackNickname) {
+        if (username == null || username.isBlank()) throw new BizException("SSO 返回账号为空");
+        String uname = username.trim();
+        UserDirectorySpi.UserProfile prof = userDirectory.findByUsername(uname);
+        if (prof != null && !prof.enabled()) throw new BizException("账号已停用");
+        String nickname = (prof != null && prof.nickname() != null && !prof.nickname().isBlank())
+                ? prof.nickname()
+                : (fallbackNickname == null || fallbackNickname.isBlank() ? uname : fallbackNickname.trim());
+        SysUser local = userMapper.selectOne(new QueryWrapper<SysUser>().eq("username", uname));
+        Long localId = local == null ? 0L : local.getId();
+        Long deptId = local == null ? null : local.getDeptId();
+        LoginPrincipal p = principalOf(localId, uname, nickname, deptId, true);
+        return buildLoginResponse(p);
+    }
+
+    private Map<String, Object> buildLoginResponse(LoginPrincipal p) {
         Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("token", jwt.issue(u.getId(), u.getUsername()));
-        resp.put("user", Map.of("id", u.getId(), "username", u.getUsername(), "nickname", u.getNickname()));
+        resp.put("token", jwt.issue(p.id(), p.username()));
+        resp.put("user", Map.of("id", p.id(), "username", p.username(), "nickname", p.nickname()));
         resp.put("roles", p.roleCodes());
         resp.put("perms", p.perms());
         return resp;
     }
 
     public LoginPrincipal loadPrincipal(String username) {
-        SysUser u = userMapper.selectOne(new QueryWrapper<SysUser>().eq("username", username));
-        return u == null || !Constants.STATUS_ENABLED.equals(u.getStatus()) ? null : principalOf(u);
+        if (username == null || username.isBlank()) return null;
+        String uname = username.trim();
+        SysUser u = userMapper.selectOne(new QueryWrapper<SysUser>().eq("username", uname));
+        if (u != null) {
+            if (!Constants.STATUS_ENABLED.equals(u.getStatus())) return null;
+            return principalOf(u.getId(), u.getUsername(), u.getNickname(), u.getDeptId(), false);
+        }
+        UserDirectorySpi.UserProfile prof = userDirectory.findByUsername(uname);
+        if (prof != null) {
+            if (!prof.enabled()) return null;
+            return principalOf(0L, uname, prof.nickname(), null, false);
+        }
+        if (props.getSso().isEnabled()) {
+            return principalOf(0L, uname, uname, null, false);
+        }
+        return null;
     }
 
-    private LoginPrincipal principalOf(SysUser u) {
+    private LoginPrincipal principalOf(Long id, String username, String nickname, Long deptId, boolean throwIfDenied) {
         List<Long> roleIds = new ArrayList<>();
         Set<String> roleCodes = new HashSet<>();
-        for (SysUserRole ur : userRoleMapper.selectList(new QueryWrapper<SysUserRole>().eq("user_id", u.getId()))) {
+        for (SysUserRole ur : userRoleMapper.selectList(new QueryWrapper<SysUserRole>().eq("username", username))) {
             SysRole r = roleMapper.selectById(ur.getRoleId());
             if (r != null && Constants.STATUS_ENABLED.equals(r.getStatus())) {
                 roleIds.add(r.getId());
                 roleCodes.add(r.getCode());
+            }
+        }
+        if (roleIds.isEmpty()) {
+            if (!props.getSecurity().isAllowUnassignedLogin()) {
+                if (throwIfDenied) throw new BizException("当前账号未在流程管理台分配访问角色，请联系管理员授权");
+                return null;
+            }
+            String defCode = props.getSecurity().getDefaultRole();
+            if (defCode != null && !defCode.isBlank()) {
+                SysRole defRole = roleMapper.selectOne(
+                        new QueryWrapper<SysRole>().eq("code", defCode.trim()).eq("status", Constants.STATUS_ENABLED));
+                if (defRole != null) {
+                    roleIds.add(defRole.getId());
+                    roleCodes.add(defRole.getCode());
+                }
             }
         }
         Set<String> perms = new HashSet<>();
@@ -95,7 +156,7 @@ public class AuthService {
                     perms.add(m.getPerms());
             }
         }
-        return new LoginPrincipal(u.getId(), u.getUsername(), u.getNickname(), u.getDeptId(), roleCodes, perms);
+        return new LoginPrincipal(id == null ? 0L : id, username, nickname == null ? username : nickname, deptId, roleCodes, perms);
     }
 
     /**
@@ -107,6 +168,8 @@ public class AuthService {
         List<SysMenu> visible;
         if (p.superAdmin()) {
             visible = all;
+        } else if (p.roleCodes() == null || p.roleCodes().isEmpty()) {
+            visible = List.of();
         } else {
             List<Long> roleIds = roleMapper.selectList(new QueryWrapper<SysRole>().in("code", p.roleCodes())).stream().map(SysRole::getId).toList();
             Set<Long> menuIds = new HashSet<>();

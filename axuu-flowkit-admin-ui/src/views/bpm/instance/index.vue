@@ -217,8 +217,8 @@ async function openReassign(t: any) {
   engUsers.value = [];
   engUserLoading.value = true
   try {
-    const res = await sys.userPage({page: 1, size: 200, status: 1})
-    engUsers.value = Array.isArray(res?.records) ? res.records : []
+    const list = await sys.directoryUsers('', 200)
+    engUsers.value = Array.isArray(list) ? list : []
   } catch {
     engUsers.value = []
   } finally {
