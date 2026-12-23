@@ -22,21 +22,33 @@ import java.util.List;
 public class DeptController {
     private final SysDeptService service;
 
-    public DeptController(SysDeptService service) { this.service = service; }
+    public DeptController(SysDeptService service) {
+        this.service = service;
+    }
 
     @GetMapping("/tree")
     @PreAuthorize("@perm.has('system:dept:list')")
-    public ApiResponse<List<SysDept>> tree() { return ApiResponse.ok(service.tree()); }
+    public ApiResponse<List<SysDept>> tree() {
+        return ApiResponse.ok(service.tree());
+    }
 
     @PostMapping
     @PreAuthorize("@perm.has('system:dept:create')")
-    public ApiResponse<SysDept> create(@Valid @RequestBody Reqs.DeptReq req) { return ApiResponse.ok(service.create(req)); }
+    public ApiResponse<SysDept> create(@Valid @RequestBody Reqs.DeptReq req) {
+        return ApiResponse.ok(service.create(req));
+    }
 
     @PutMapping("/{id}")
     @PreAuthorize("@perm.has('system:dept:update')")
-    public ApiResponse<Void> update(@PathVariable Long id, @RequestBody Reqs.DeptReq req) { service.update(id, req); return ApiResponse.ok(null); }
+    public ApiResponse<Void> update(@PathVariable Long id, @RequestBody Reqs.DeptReq req) {
+        service.update(id, req);
+        return ApiResponse.ok(null);
+    }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("@perm.has('system:dept:delete')")
-    public ApiResponse<Void> delete(@PathVariable Long id) { service.delete(id); return ApiResponse.ok(null); }
+    public ApiResponse<Void> delete(@PathVariable Long id) {
+        service.delete(id);
+        return ApiResponse.ok(null);
+    }
 }

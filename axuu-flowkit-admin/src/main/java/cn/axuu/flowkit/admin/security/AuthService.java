@@ -73,7 +73,9 @@ public class AuthService {
         return buildLoginResponse(p);
     }
 
-    /** 供 SSO 外部统一认证登录签发 JWT：按 username 装配本后台角色与公共默认权限。 */
+    /**
+     * 供 SSO 外部统一认证登录签发 JWT：按 username 装配本后台角色与公共默认权限。
+     */
     public Map<String, Object> issueForExternalUser(String username, String fallbackNickname) {
         if (username == null || username.isBlank()) throw new BizException("SSO 返回账号为空");
         String uname = username.trim();
