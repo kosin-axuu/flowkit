@@ -49,15 +49,15 @@ flowkit:
     # 接入申请的审批流程定义 key（替代原 open_flow_binding 表；留空时亦可在管理端运行时动态绑定）
     access-process-key: ${FLOWKIT_OPEN_ACCESS_PROCESS_KEY:open-access-approval}
     database:
-      # 开放接入 12 张 open_* 表建表策略（7 张运行核心表 + 5 张引擎自治组织表，对齐 camunda.bpm.database.schema-update）：true / false / create / create-drop / drop-create
+      # 开放接入 open_* 表建表策略（7 张运行核心表，对齐 camunda.bpm.database.schema-update）：true / false / create / create-drop / drop-create
       # 设为 false 时请手工执行 camunda-open/src/main/resources/sql/open-schema-{type}.sql
       schema-update: ${FLOWKIT_OPEN_DATABASE_SCHEMA_UPDATE:true}
       # 可选数据库方言覆盖（留空自动跟随引擎识别）：mysql / postgres / oracle / sqlserver / h2
       type: ${FLOWKIT_OPEN_DATABASE_TYPE:mysql}
-      # 可选表名前缀（如 fk_ -> fk_open_access_apply）
-      table-prefix: ${FLOWKIT_OPEN_DATABASE_TABLE_PREFIX:axuu_fk_}
       # 可选数据库 Schema 名称
       schema-name: ${FLOWKIT_OPEN_DATABASE_SCHEMA_NAME:flowkit_camunda}
+      # 可选表名前缀（如 fk_ -> fk_open_access_apply）
+      table-prefix: ${FLOWKIT_OPEN_DATABASE_TABLE_PREFIX:axuu_fk_}
       # 是否启用 JDBC 批处理写入（不支持批处理的代理库可设为 false）
       jdbc-batch-processing: ${FLOWKIT_OPEN_DATABASE_JDBC_BATCH_PROCESSING:true}
   bridge:
