@@ -22,14 +22,11 @@ public final class OpenScopes {
     public static final String TASK_SIGN = "task:sign";
     public static final String TASK_URGE = "task:urge";
     public static final String TASK_CC = "task:cc";
-    public static final String ORG_SYNC = "org:sync";
-    public static final String ORG_QUERY = "org:query";
 
     public static final List<String> ALL_ACTIONS = List.of(
             INSTANCE_START, INSTANCE_QUERY, INSTANCE_WITHDRAW, INSTANCE_VARIABLE,
             TASK_QUERY, TASK_CLAIM, TASK_COMPLETE, TASK_RETURN,
-            TASK_TRANSFER, TASK_DELEGATE, TASK_SIGN, TASK_URGE, TASK_CC,
-            ORG_SYNC, ORG_QUERY);
+            TASK_TRANSFER, TASK_DELEGATE, TASK_SIGN, TASK_URGE, TASK_CC);
 
     public static final String CLIENT_WEB = "web";
     public static final String CLIENT_APP = "app";

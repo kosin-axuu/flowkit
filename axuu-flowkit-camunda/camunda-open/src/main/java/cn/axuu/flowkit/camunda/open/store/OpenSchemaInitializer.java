@@ -20,7 +20,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 启动时在当前引擎库初始化开放接入所需的 12 张轻量表（7 张运行核心表 + 5 张引擎自治组织/权限表，无需依赖 admin）。
+ * 启动时在当前引擎库初始化开放接入所需的 7 张轻量表（无需依赖 admin）。
  * <p>
  * 对齐 Camunda {@code SchemaOperationsProcessEngineBuild} + {@code DbSqlSession#dbSchemaUpdate}，
  * 通过 {@code flowkit.open.database.schema-update} 控制 5 种策略：
@@ -39,9 +39,7 @@ public class OpenSchemaInitializer {
     public static final List<String> OPEN_TABLES = List.of(
             "open_access_apply", "open_app_grant", "open_api_audit",
             "open_idempotency", "open_biz_instance", "open_sign_task",
-            "open_cc_record",
-            "open_org_dept", "open_org_user", "open_org_role",
-            "open_org_user_role", "open_org_role_dept"
+            "open_cc_record"
     );
 
     private static final Pattern TABLE_NAME_PATTERN = Pattern.compile(

@@ -12,7 +12,6 @@ public final class OpenContext {
     public final String systemCode;
     public final String env;
     public final String tenantId;
-    public final OpenOrgMode orgMode;
     public final String callbackUrl;
     public final String client;
     public final String operator;
@@ -20,31 +19,21 @@ public final class OpenContext {
     public String businessKey;
     public String errorMsg;
 
-    private OpenContext(long grantId, String systemCode, String env, String tenantId, OpenOrgMode orgMode,
+    private OpenContext(long grantId, String systemCode, String env, String tenantId,
                         String callbackUrl, String client, String operator, String action) {
         this.grantId = grantId;
         this.systemCode = systemCode;
         this.env = env;
         this.tenantId = (tenantId == null || tenantId.isBlank()) ? null : tenantId.trim();
-        this.orgMode = orgMode == null ? OpenOrgMode.PUBLIC_OA : orgMode;
         this.callbackUrl = callbackUrl;
         this.client = client;
         this.operator = operator;
         this.action = action;
     }
 
-    public boolean isSelfManagedOrg() {
-        return orgMode.isSelfManaged();
-    }
-
-    public static void set(long grantId, String systemCode, String env, String tenantId, OpenOrgMode orgMode,
-                           String callbackUrl, String client, String operator, String action) {
-        CUR.set(new OpenContext(grantId, systemCode, env, tenantId, orgMode, callbackUrl, client, operator, action));
-    }
-
     public static void set(long grantId, String systemCode, String env, String tenantId, String callbackUrl,
                            String client, String operator, String action) {
-        set(grantId, systemCode, env, tenantId, OpenOrgMode.PUBLIC_OA, callbackUrl, client, operator, action);
+        CUR.set(new OpenContext(grantId, systemCode, env, tenantId, callbackUrl, client, operator, action));
     }
 
     public static OpenContext get() {

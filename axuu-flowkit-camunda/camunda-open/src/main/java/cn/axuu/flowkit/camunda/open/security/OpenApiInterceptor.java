@@ -54,13 +54,11 @@ public class OpenApiInterceptor implements HandlerInterceptor {
             if (action == null)
                 throw new BizException("未知开放接口: " + method + " " + uri);
             Map<String, Object> g = access.authorize(code, client, operator, action);
-            OpenOrgMode orgMode = OpenOrgMode.fromStored(g.get("orgMode"));
             OpenContext.set(
                     ((Number) g.get("id")).longValue(),
                     String.valueOf(g.get("systemCode")),
                     String.valueOf(g.get("env")),
                     g.get("tenantId") == null ? null : String.valueOf(g.get("tenantId")),
-                    orgMode,
                     g.get("callbackUrl") == null ? null : String.valueOf(g.get("callbackUrl")),
                     client.trim(),
                     operator.trim(),
@@ -120,8 +118,6 @@ public class OpenApiInterceptor implements HandlerInterceptor {
         String m = method.toUpperCase();
         if ("POST".equals(m) && uri.equals("/api/open/instances/start")) return "instance:start";
         if ("GET".equals(m) && (uri.equals("/api/open/instances") || uri.equals("/api/open/instances/page"))) return "instance:query";
-        if ("POST".equals(m) && uri.startsWith("/api/open/org/sync/")) return "org:sync";
-        if ("GET".equals(m) && uri.startsWith("/api/open/org/")) return "org:query";
         if ("GET".equals(m) && uri.matches("/api/open/instances/[^/]+/tasks")) return "task:query";
         if ("GET".equals(m) && uri.matches("/api/open/instances/[^/]+/trace")) return "instance:query";
         if ("GET".equals(m) && uri.matches("/api/open/instances/[^/]+/variables")) return "instance:query";

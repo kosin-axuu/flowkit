@@ -158,21 +158,24 @@ const fpLevels = computed(() => cap.of('fieldperm').length ? cap.of('fieldperm')
   }])
 
 async function loadRefs() {
-  const eng = model.value?.engine
-  if (!eng) return
   try {
-    const rs = await sys.engineOrgRoles(eng)
+    const rs = await sys.roleAll()
     roleOpts.value = (Array.isArray(rs) ? rs : [])
-        .filter((r: any) => r.status !== 0)
-        .map((r: any) => ({code: r.roleCode, name: r.name || r.roleCode}))
+        .map((r: any) => ({code: r.code, name: r.name || r.code}))
   } catch {
     roleOpts.value = []
   }
   try {
-    const ds = await sys.engineOrgDepts(eng)
-    deptOpts.value = (Array.isArray(ds) ? ds : [])
-        .filter((d: any) => d.status !== 0)
-        .map((d: any) => ({code: d.deptCode, name: d.name || d.deptCode}))
+    const ds = await sys.deptTree()
+    const flat: any[] = []
+    const walk = (nodes: any[]) => {
+      for (const n of nodes || []) {
+        if (n.code) flat.push({code: n.code, name: n.name || n.code})
+        if (Array.isArray(n.children)) walk(n.children)
+      }
+    }
+    walk(Array.isArray(ds) ? ds : [])
+    deptOpts.value = flat
   } catch {
     deptOpts.value = []
   }

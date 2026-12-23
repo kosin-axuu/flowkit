@@ -1,8 +1,6 @@
 package cn.axuu.flowkit.flowable.open.service;
 
 import cn.axuu.flowkit.flowable.open.engine.OpenEngineAdapter;
-import cn.axuu.flowkit.flowable.open.org.OpenOrgRouter;
-import cn.axuu.flowkit.flowable.open.security.OpenOrgMode;
 import cn.axuu.flowkit.flowable.open.security.OpenScopes;
 import cn.axuu.flowkit.flowable.open.store.OpenStore;
 
@@ -38,13 +36,9 @@ public class OpenAccessService {
 
     private final OpenStore store;
     private final OpenEngineAdapter engine;
-    private final OpenOrgRouter orgRouter;
     private final ObjectMapper json;
     private final RestClient http;
     private OpenAccessService self;
-
-    @Value("${flowkit.open.strict-identity:false}")
-    private boolean strictIdentity;
 
     @Value("${flowkit.open.access-process-key:}")
     private volatile String accessProcessKey;
@@ -53,10 +47,9 @@ public class OpenAccessService {
     private volatile String accessProcessSource;
     private volatile LocalDateTime accessProcessUpdatedAt;
 
-    public OpenAccessService(OpenStore store, OpenEngineAdapter engine, OpenOrgRouter orgRouter, ObjectMapper json) {
+    public OpenAccessService(OpenStore store, OpenEngineAdapter engine, ObjectMapper json) {
         this.store = store;
         this.engine = engine;
-        this.orgRouter = orgRouter;
         this.json = json;
         this.http = buildHttp();
     }
@@ -82,29 +75,13 @@ public class OpenAccessService {
         String actions = joinList(body.get("actions"), OpenScopes.ALL, "动作");
         String callback = str(body.get("callbackUrl"));
         String tenantId = str(body.get("tenantId"));
-        OpenOrgMode orgMode = OpenOrgMode.parseStrict(body.get("orgMode"));
-        if (orgMode.isSelfManaged()) {
-            if (systemCode.length() > 32) {
-                throw new BizException("自维护组织（orgMode=SELF_MANAGED）时 systemCode 将作为租户 ID，长度不能超过 32");
-            }
-            if (tenantId != null && !tenantId.equals(systemCode)) {
-                throw new BizException("自维护组织（orgMode=SELF_MANAGED）时必须绑定 tenantId=systemCode（" + systemCode + "），不可指定其他租户");
-            }
-            tenantId = systemCode;
-            actions = ensureActions(actions, OpenScopes.ORG_SYNC, OpenScopes.ORG_QUERY);
-        } else {
-            if (hasScope(actions, OpenScopes.ORG_SYNC)) {
-                throw new BizException("使用公司公共人事 OA（orgMode=PUBLIC_OA）时不允许申请 org:sync 写权限；如需自维护请指定 orgMode=SELF_MANAGED");
-            }
-            if (tenantId != null && tenantId.length() > 32) {
-                throw new BizException("tenantId 长度不能超过 32");
-            }
+        if (tenantId != null && tenantId.length() > 32) {
+            throw new BizException("tenantId 长度不能超过 32");
         }
         if (callback != null && !(callback.startsWith("http://") || callback.startsWith("https://"))) {
             throw new BizException("callbackUrl 只能是 http 或 https");
         }
         if (!OpenScopes.ENVS.contains(env)) throw new BizException("env 只能是 dev/test/prod");
-        if (strictIdentity) validateApplicationOwner(owner, tenantId, orgMode);
         if (store.countPendingApply(systemCode, env) > 0) {
             throw new BizException("该系统在此环境已有审批中的申请");
         }
@@ -116,7 +93,7 @@ public class OpenAccessService {
         if (def == null) throw new BizException("接入审批流程未发布或已挂起: " + processKey);
 
         String applyNo = "ACCESS-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        long applyId = store.insertApply(applyNo, systemCode, systemName, clients, actions, reason, owner, callback, env, tenantId, orgMode.name(), def.id());
+        long applyId = store.insertApply(applyNo, systemCode, systemName, clients, actions, reason, owner, callback, env, tenantId, def.id());
 
         Map<String, Object> vars = new LinkedHashMap<>();
         vars.put("applyNo", applyNo);
@@ -128,7 +105,6 @@ public class OpenAccessService {
         vars.put("owner", owner);
         vars.put("env", env);
         vars.put("tenantId", tenantId == null ? "" : tenantId);
-        vars.put("orgMode", orgMode.name());
         vars.put("callbackUrl", callback == null ? "" : callback);
         vars.put("_flowkit_start_by", owner);
         OpenEngineAdapter.StartedInfo started = engine.startProcess(def.id(), applyNo, vars);
@@ -137,7 +113,6 @@ public class OpenAccessService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("applyNo", applyNo);
         out.put("status", "PENDING");
-        out.put("orgMode", orgMode.name());
         out.put("tenantId", tenantId == null ? "" : tenantId);
         out.put("processInstanceId", started.processInstanceId());
         return out;
@@ -152,7 +127,6 @@ public class OpenAccessService {
         out.put("systemCode", a.get("systemCode"));
         out.put("env", a.get("env"));
         out.put("tenantId", a.get("tenantId"));
-        out.put("orgMode", OpenOrgMode.fromStored(a.get("orgMode")).name());
         out.put("decidedAt", a.get("decidedAt"));
         return out;
     }
@@ -222,29 +196,7 @@ public class OpenAccessService {
             throw new BizException("该授权码不包含动作 " + action);
         }
         if (operator == null || operator.isBlank()) throw new BizException("缺少操作人");
-        if (strictIdentity) {
-            String tenantId = str(g.get("tenantId"));
-            OpenOrgMode orgMode = OpenOrgMode.fromStored(g.get("orgMode"));
-            validateIdentity(operator.trim(), tenantId, orgMode, "开放调用操作人校验");
-        }
         return g;
-    }
-
-    /** 申请提交时 SELF_MANAGED 组织尚未同步，负责人仍按引擎既有账号校验；PUBLIC_OA 则直接查公共 OA。 */
-    private void validateApplicationOwner(String owner, String tenantId, OpenOrgMode orgMode) {
-        if (orgMode.isPublicOa() && orgRouter.isManaged()) {
-            orgRouter.resolve(tenantId, orgMode).assertUserValid(tenantId, owner, "接入申请负责人校验");
-        } else if (!engine.userExists(owner)) {
-            throw new BizException("负责人不存在: " + owner);
-        }
-    }
-
-    private void validateIdentity(String username, String tenantId, OpenOrgMode orgMode, String scene) {
-        if (orgRouter.isManaged()) {
-            orgRouter.resolve(tenantId, orgMode).assertUserValid(tenantId, username, scene);
-        } else if (!engine.userExists(username)) {
-            throw new BizException(scene + "：用户不存在 [" + username + "]");
-        }
     }
 
     public void settlePending() {
@@ -278,7 +230,6 @@ public class OpenAccessService {
             String secret = UUID.randomUUID().toString().replace("-", "");
             String code = "fk_" + prefix + "_" + secret;
             grantId = store.insertGrant(id, str(a.get("systemCode")), str(a.get("env")), str(a.get("tenantId")),
-                    OpenOrgMode.fromStored(a.get("orgMode")).name(),
                     str(a.get("clients")), str(a.get("actions")), str(a.get("callbackUrl")),
                     prefix, sha256(code), code, LocalDateTime.now().plusDays(365));
             status = "APPROVED";
@@ -304,7 +255,6 @@ public class OpenAccessService {
             body.put("systemCode", a.get("systemCode"));
             body.put("env", a.get("env"));
             if (a.get("tenantId") != null) body.put("tenantId", a.get("tenantId"));
-            body.put("orgMode", OpenOrgMode.fromStored(a.get("orgMode")).name());
             if ("APPROVED".equals(a.get("status")) && str(a.get("plainCode")) != null) {
                 body.put("authCode", a.get("plainCode"));
             }

@@ -5,7 +5,7 @@
       <p class="desc">接入授权（发码 / 鉴权 / 回调）与租户管理（引擎原生 tenantId 隔离）统一入口；各引擎独立承接
         /api/open/**</p>
     </div>
-    <el-radio-group v-if="tab === 'access' || tab === 'engineOrg'" v-model="engine" @change="onEngineChange">
+    <el-radio-group v-if="tab === 'access'" v-model="engine" @change="onEngineChange">
       <el-radio-button value="flowable">Flowable (10082)</el-radio-button>
       <el-radio-button value="camunda">Camunda (10081)</el-radio-button>
     </el-radio-group>
@@ -65,12 +65,6 @@
               <span v-else style="color:var(--color-ink-subtle)">公共</span>
             </template>
           </el-table-column>
-          <el-table-column label="组织模式" width="120">
-            <template #default="{ row }">
-              <el-tag v-if="row.orgMode === 'SELF_MANAGED'" size="small" type="warning">自维护组织</el-tag>
-              <el-tag v-else size="small" type="info">公司公共 OA</el-tag>
-            </template>
-          </el-table-column>
           <el-table-column prop="clients" label="端" width="110"/>
           <el-table-column prop="actions" label="动作" min-width="170" show-overflow-tooltip/>
           <el-table-column prop="owner" label="负责人" width="90"/>
@@ -103,10 +97,6 @@
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="引擎组织与权限" name="engineOrg">
-        <EngineOrgPanel :engine="engine"/>
-      </el-tab-pane>
-
       <el-tab-pane v-if="auth.hasPerm('system:tenant:list')" label="租户管理" name="tenant">
         <TenantView embedded @changed="loadTenants"/>
       </el-tab-pane>
@@ -120,7 +110,6 @@ import {ElMessage, ElMessageBox} from 'element-plus'
 import * as api from '@/api/system'
 import {useAuthStore} from '@/stores/auth'
 import TenantView from '@/views/system/tenant/index.vue'
-import EngineOrgPanel from './EngineOrgPanel.vue'
 
 const auth = useAuthStore()
 const tab = ref('access')

@@ -275,13 +275,12 @@ function userLabel(u: any) {
   return u.deptCode ? `${base} · ${u.deptCode}` : base
 }
 
-async function loadEngineUsers(engine: string) {
+async function loadEngineUsers(_engine: string) {
   userOpts.value = []
-  if (!engine) return
   userLoading.value = true
   try {
-    const list = await sys.engineOrgUsers(engine, {status: 1})
-    userOpts.value = Array.isArray(list) ? list : []
+    const res = await sys.userPage({page: 1, size: 200, status: 1})
+    userOpts.value = Array.isArray(res?.records) ? res.records : []
   } catch {
     userOpts.value = []
   } finally {

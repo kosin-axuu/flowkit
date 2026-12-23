@@ -38,26 +38,6 @@ flowkit:
       schema-name: ${FLOWKIT_OPEN_DATABASE_SCHEMA_NAME:flowkit_flowable}
       # 是否启用 JDBC 批处理写入（不支持批处理的代理库可设为 false）
       jdbc-batch-processing: ${FLOWKIT_OPEN_DATABASE_JDBC_BATCH_PROCESSING:true}
-    identity:
-      # 引擎自治组织模式：external（默认，不强制，使用方自管组织不校验处理人）| managed（启用内置人员/组织/角色/数据权限及校验）
-      mode: ${FLOWKIT_OPEN_IDENTITY_MODE:managed}
-      # managed 模式下启动流程时是否预校验传入处理人（nodeAssignees + BPMN 变量）
-      validate-on-start: ${FLOWKIT_OPEN_IDENTITY_VALIDATE_ON_START:true}
-      # managed 模式下任务创建时是否二次校验（覆盖动态下一节点及中途停用）
-      validate-on-task: ${FLOWKIT_OPEN_IDENTITY_VALIDATE_ON_TASK:true}
-      # 任务到达时处理人无效/已停用的兜底策略：REJECT | LEADER | UNASSIGNED
-      invalid-assignee-policy: ${FLOWKIT_OPEN_IDENTITY_INVALID_POLICY:REJECT}
-      # 是否自动将 open_org_user / open_org_role 投影至引擎原生 ACT_ID_* 表
-      sync-native-identity: ${FLOWKIT_OPEN_IDENTITY_SYNC_NATIVE:true}
-    org-directory:
-      # PUBLIC_OA 模式调用的公司公共人事 OA 基址；留空或不可达时按 fail-closed 阻断组织校验
-      base-url: ${FLOWKIT_OA_BASE_URL:http://localhost:10085}
-      # 与公共 OA /api/oa/** 共享的 HMAC-SHA256 密钥；留空表示 OA 未启用鉴权
-      auth-secret: ${FLOWKIT_OA_AUTH_SECRET:}
-      # 人员/角色/部门快照短 TTL 缓存（0 表示不缓存）
-      cache-ttl: ${FLOWKIT_OA_CACHE_TTL:30s}
-      connect-timeout-ms: ${FLOWKIT_OA_CONNECT_TIMEOUT_MS:2000}
-      read-timeout-ms: ${FLOWKIT_OA_READ_TIMEOUT_MS:3000}
   bridge:
     admin-base-url: ${FF_ADMIN_URL:http://localhost:10083}
     hook-secret: ${HOOK_SECRET:axvxaSksJcwzNljxD3rMNjbaMWEuxEoRUiHHCDJn0ao=}

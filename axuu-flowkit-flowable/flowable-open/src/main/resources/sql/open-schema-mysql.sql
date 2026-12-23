@@ -1,6 +1,5 @@
 -- ============================================================================
--- FlowKit 开放接入（flowable-open）12 张轻量扩展表建表脚本（MySQL 8.x / MariaDB）
--- （含 7 张开放接入运行核心表 + 5 张引擎自治组织/人员/角色/数据权限表）
+-- FlowKit 开放接入（flowable-open）7 张轻量扩展表建表脚本（MySQL 8.x / MariaDB）
 --
 -- 说明：
 --   1. 默认 flowkit.open.database.schema-update=true 时，OpenSchemaInitializer 会按
@@ -22,7 +21,6 @@ CREATE TABLE IF NOT EXISTS open_access_apply (
   callback_url VARCHAR(512),
   env VARCHAR(16) NOT NULL,
   tenant_id VARCHAR(32) NULL,
-  org_mode VARCHAR(32) NOT NULL DEFAULT 'PUBLIC_OA',
   status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
   process_instance_id VARCHAR(64),
   definition_id VARCHAR(64),
@@ -43,7 +41,6 @@ CREATE TABLE IF NOT EXISTS open_app_grant (
   system_code VARCHAR(64) NOT NULL,
   env VARCHAR(16) NOT NULL,
   tenant_id VARCHAR(32) NULL,
-  org_mode VARCHAR(32) NOT NULL DEFAULT 'PUBLIC_OA',
   clients VARCHAR(64) NOT NULL,
   actions VARCHAR(512) NOT NULL,
   callback_url VARCHAR(512),
@@ -93,7 +90,6 @@ CREATE TABLE IF NOT EXISTS open_biz_instance (
   process_name VARCHAR(128),
   business_key VARCHAR(128) NOT NULL,
   start_user VARCHAR(64) NOT NULL,
-  start_dept_code VARCHAR(64) NULL,
   callback_url VARCHAR(512),
   status VARCHAR(16) NOT NULL DEFAULT 'RUNNING',
   approved TINYINT NULL,
@@ -141,68 +137,3 @@ CREATE TABLE IF NOT EXISTS open_cc_record (
   KEY idx_open_cc_user (user_name, id),
   KEY idx_open_cc_pid (process_instance_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='开放接口抄送记录';
-
--- 8. 引擎自治组织/部门树表（可选，flowkit.open.identity.mode=managed 时启用校验与数据权限）
-CREATE TABLE IF NOT EXISTS open_org_dept (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  tenant_id VARCHAR(32) NOT NULL DEFAULT '',
-  dept_code VARCHAR(64) NOT NULL,
-  parent_code VARCHAR(64) NOT NULL DEFAULT '',
-  ancestors VARCHAR(512) NOT NULL DEFAULT '',
-  name VARCHAR(128) NOT NULL,
-  leader_user VARCHAR(64),
-  sort INT NOT NULL DEFAULT 0,
-  status TINYINT NOT NULL DEFAULT 1,
-  ext_json TEXT,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_open_org_dept (tenant_id, dept_code),
-  KEY idx_open_org_dept_parent (tenant_id, parent_code)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='引擎自治部门组织树';
-
--- 9. 引擎自治人员表
-CREATE TABLE IF NOT EXISTS open_org_user (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  tenant_id VARCHAR(32) NOT NULL DEFAULT '',
-  username VARCHAR(64) NOT NULL,
-  nickname VARCHAR(128) NOT NULL,
-  dept_code VARCHAR(64) NOT NULL DEFAULT '',
-  email VARCHAR(128),
-  mobile VARCHAR(32),
-  status TINYINT NOT NULL DEFAULT 1,
-  ext_json TEXT,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_open_org_user (tenant_id, username),
-  KEY idx_open_org_user_dept (tenant_id, dept_code)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='引擎自治人员表';
-
--- 10. 引擎自治角色与数据权限表
-CREATE TABLE IF NOT EXISTS open_org_role (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  tenant_id VARCHAR(32) NOT NULL DEFAULT '',
-  role_code VARCHAR(64) NOT NULL,
-  name VARCHAR(128) NOT NULL,
-  data_scope VARCHAR(24) NOT NULL DEFAULT 'SELF',
-  status TINYINT NOT NULL DEFAULT 1,
-  remark VARCHAR(255),
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_open_org_role (tenant_id, role_code)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='引擎自治角色与数据权限';
-
--- 11. 引擎自治人员-角色关联表
-CREATE TABLE IF NOT EXISTS open_org_user_role (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  tenant_id VARCHAR(32) NOT NULL DEFAULT '',
-  username VARCHAR(64) NOT NULL,
-  role_code VARCHAR(64) NOT NULL,
-  UNIQUE KEY uk_open_org_ur (tenant_id, username, role_code),
-  KEY idx_open_org_ur_role (tenant_id, role_code)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='引擎自治人员角色关联';
-
--- 12. 引擎自治角色-自定义部门数据权限表（data_scope=CUSTOM_DEPT）
-CREATE TABLE IF NOT EXISTS open_org_role_dept (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  tenant_id VARCHAR(32) NOT NULL DEFAULT '',
-  role_code VARCHAR(64) NOT NULL,
-  dept_code VARCHAR(64) NOT NULL,
-  UNIQUE KEY uk_open_org_rd (tenant_id, role_code, dept_code)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='引擎自治角色自定义部门范围';

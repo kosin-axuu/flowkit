@@ -44,7 +44,6 @@ public class OpenStore {
             Map.entry("callbackurl", "callbackUrl"),
             Map.entry("env", "env"),
             Map.entry("tenantid", "tenantId"),
-            Map.entry("orgmode", "orgMode"),
             Map.entry("status", "status"),
             Map.entry("processinstanceid", "processInstanceId"),
             Map.entry("definitionid", "definitionId"),
@@ -68,7 +67,6 @@ public class OpenStore {
             Map.entry("errormsg", "errorMsg"),
             Map.entry("processname", "processName"),
             Map.entry("startuser", "startUser"),
-            Map.entry("startdeptcode", "startDeptCode"),
             Map.entry("approved", "approved"),
             Map.entry("finishedat", "finishedAt"),
             Map.entry("parenttaskid", "parentTaskId"),
@@ -106,7 +104,7 @@ public class OpenStore {
         this.applySelect = """
                 SELECT a.id, a.apply_no AS applyNo, a.system_code AS systemCode, a.system_name AS systemName,
                        a.clients, a.actions, a.reason, a.owner, a.callback_url AS callbackUrl, a.env, a.tenant_id AS tenantId,
-                       a.org_mode AS orgMode, a.status,
+                       a.status,
                        a.process_instance_id AS processInstanceId, a.definition_id AS definitionId, a.grant_id AS grantId,
                        a.callback_status AS callbackStatus, a.callback_error AS callbackError,
                        a.callback_retries AS callbackRetries, a.decided_at AS decidedAt, a.created_at AS createdAt,
@@ -115,7 +113,7 @@ public class OpenStore {
         this.bizSelect = """
                 SELECT id, grant_id AS grantId, system_code AS systemCode, env, tenant_id AS tenantId, process_instance_id AS processInstanceId,
                        process_key AS processKey, process_name AS processName, business_key AS businessKey,
-                       start_user AS startUser, start_dept_code AS startDeptCode, callback_url AS callbackUrl, status, approved,
+                       start_user AS startUser, callback_url AS callbackUrl, status, approved,
                        callback_status AS callbackStatus, callback_error AS callbackError,
                        callback_retries AS callbackRetries, finished_at AS finishedAt, created_at AS createdAt
                 FROM""" + " " + tblBiz;
@@ -129,12 +127,11 @@ public class OpenStore {
     }
 
     public long insertApply(String applyNo, String systemCode, String systemName, String clients, String actions,
-                            String reason, String owner, String callbackUrl, String env, String tenantId,
-                            String orgMode, String defId) {
+                            String reason, String owner, String callbackUrl, String env, String tenantId, String defId) {
         KeyHolder kh = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO " + tblApply + " (apply_no, system_code, system_name, clients, actions, reason, owner, callback_url, env, tenant_id, org_mode, status, definition_id, callback_retries, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'PENDING',?,0,?)",
+                    "INSERT INTO " + tblApply + " (apply_no, system_code, system_name, clients, actions, reason, owner, callback_url, env, tenant_id, status, definition_id, callback_retries, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,'PENDING',?,0,?)",
                     db.idKeyColumns());
             ps.setString(1, applyNo);
             ps.setString(2, systemCode);
@@ -146,9 +143,8 @@ public class OpenStore {
             ps.setString(8, callbackUrl);
             ps.setString(9, env);
             ps.setString(10, tenantId);
-            ps.setString(11, orgMode == null || orgMode.isBlank() ? "PUBLIC_OA" : orgMode);
-            ps.setString(12, defId);
-            ps.setTimestamp(13, Timestamp.valueOf(LocalDateTime.now()));
+            ps.setString(11, defId);
+            ps.setTimestamp(12, Timestamp.valueOf(LocalDateTime.now()));
             return ps;
         }, kh);
         return extractGeneratedId(kh);
@@ -200,27 +196,26 @@ public class OpenStore {
     }
 
     // ---- open_app_grant ----
-    public long insertGrant(long applyId, String systemCode, String env, String tenantId, String orgMode,
+    public long insertGrant(long applyId, String systemCode, String env, String tenantId,
                             String clients, String actions,
                             String callbackUrl, String prefix, String hash, String plain, LocalDateTime expiresAt) {
         KeyHolder kh = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO " + tblGrant + " (apply_id, system_code, env, tenant_id, org_mode, clients, actions, callback_url, code_prefix, code_hash, plain_code, status, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?)",
+                    "INSERT INTO " + tblGrant + " (apply_id, system_code, env, tenant_id, clients, actions, callback_url, code_prefix, code_hash, plain_code, status, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)",
                     db.idKeyColumns());
             ps.setLong(1, applyId);
             ps.setString(2, systemCode);
             ps.setString(3, env);
             ps.setString(4, tenantId);
-            ps.setString(5, orgMode == null || orgMode.isBlank() ? "PUBLIC_OA" : orgMode);
-            ps.setString(6, clients);
-            ps.setString(7, actions);
-            ps.setString(8, callbackUrl);
-            ps.setString(9, prefix);
-            ps.setString(10, hash);
-            ps.setString(11, plain);
-            ps.setTimestamp(12, Timestamp.valueOf(expiresAt));
-            ps.setTimestamp(13, Timestamp.valueOf(LocalDateTime.now()));
+            ps.setString(5, clients);
+            ps.setString(6, actions);
+            ps.setString(7, callbackUrl);
+            ps.setString(8, prefix);
+            ps.setString(9, hash);
+            ps.setString(10, plain);
+            ps.setTimestamp(11, Timestamp.valueOf(expiresAt));
+            ps.setTimestamp(12, Timestamp.valueOf(LocalDateTime.now()));
             return ps;
         }, kh);
         return extractGeneratedId(kh);
@@ -228,7 +223,7 @@ public class OpenStore {
 
     public Map<String, Object> findGrantByPrefix(String prefix) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, apply_id AS applyId, system_code AS systemCode, env, tenant_id AS tenantId, org_mode AS orgMode, clients, actions, callback_url AS callbackUrl, code_prefix AS codePrefix, code_hash AS codeHash, plain_code AS plainCode, status, expires_at AS expiresAt FROM " + tblGrant + " WHERE code_prefix = ?",
+                "SELECT id, apply_id AS applyId, system_code AS systemCode, env, tenant_id AS tenantId, clients, actions, callback_url AS callbackUrl, code_prefix AS codePrefix, code_hash AS codeHash, plain_code AS plainCode, status, expires_at AS expiresAt FROM " + tblGrant + " WHERE code_prefix = ?",
                 prefix);
         return rows.isEmpty() ? null : norm(rows.get(0));
     }
@@ -275,10 +270,10 @@ public class OpenStore {
 
     // ---- open_biz_instance ----
     public void insertBizInstance(long grantId, String systemCode, String env, String tenantId, String pid, String processKey,
-                                  String processName, String businessKey, String startUser, String startDeptCode, String callbackUrl) {
+                                  String processName, String businessKey, String startUser, String callbackUrl) {
         try {
-            jdbc.update("INSERT INTO " + tblBiz + " (grant_id, system_code, env, tenant_id, process_instance_id, process_key, process_name, business_key, start_user, start_dept_code, callback_url, status, callback_status, callback_retries, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'RUNNING',?,0,?)",
-                    grantId, systemCode, env, tenantId, pid, processKey, processName, businessKey, startUser, startDeptCode,
+            jdbc.update("INSERT INTO " + tblBiz + " (grant_id, system_code, env, tenant_id, process_instance_id, process_key, process_name, business_key, start_user, callback_url, status, callback_status, callback_retries, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,'RUNNING',?,0,?)",
+                    grantId, systemCode, env, tenantId, pid, processKey, processName, businessKey, startUser,
                     callbackUrl, notBlank(callbackUrl) ? null : "NONE", Timestamp.valueOf(LocalDateTime.now()));
         } catch (DuplicateKeyException ignored) {}
     }

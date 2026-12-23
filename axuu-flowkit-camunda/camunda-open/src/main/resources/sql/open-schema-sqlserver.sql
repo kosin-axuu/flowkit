@@ -1,5 +1,5 @@
 -- ============================================================================
--- FlowKit 开放接入（camunda-open）12 张轻量扩展表建表脚本（7 张核心表 + 5 张引擎自治组织表）
+-- FlowKit 开放接入（camunda-open）7 张轻量扩展表建表脚本
 -- 适用数据库：Microsoft SQL Server 2012+
 --
 -- 说明：
@@ -23,7 +23,6 @@ CREATE TABLE open_access_apply (
   callback_url NVARCHAR(512) NULL,
   env NVARCHAR(16) NOT NULL,
   tenant_id NVARCHAR(32) NULL,
-  org_mode NVARCHAR(32) NOT NULL DEFAULT N'PUBLIC_OA',
   status NVARCHAR(16) NOT NULL DEFAULT N'PENDING',
   process_instance_id NVARCHAR(64) NULL,
   definition_id NVARCHAR(64) NULL,
@@ -46,7 +45,6 @@ CREATE TABLE open_app_grant (
   system_code NVARCHAR(64) NOT NULL,
   env NVARCHAR(16) NOT NULL,
   tenant_id NVARCHAR(32) NULL,
-  org_mode NVARCHAR(32) NOT NULL DEFAULT N'PUBLIC_OA',
   clients NVARCHAR(64) NOT NULL,
   actions NVARCHAR(512) NOT NULL,
   callback_url NVARCHAR(512) NULL,
@@ -101,7 +99,6 @@ CREATE TABLE open_biz_instance (
   process_name NVARCHAR(128) NULL,
   business_key NVARCHAR(128) NOT NULL,
   start_user NVARCHAR(64) NOT NULL,
-  start_dept_code NVARCHAR(64) NULL,
   callback_url NVARCHAR(512) NULL,
   status NVARCHAR(16) NOT NULL DEFAULT N'RUNNING',
   approved SMALLINT NULL,
@@ -156,76 +153,3 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_open_cc_user' AND ob
 CREATE INDEX idx_open_cc_user ON open_cc_record (user_name, id);
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_open_cc_pid' AND object_id = OBJECT_ID(N'open_cc_record'))
 CREATE INDEX idx_open_cc_pid ON open_cc_record (process_instance_id);
-
--- 8. 引擎自治组织/部门树表
-IF OBJECT_ID(N'open_org_dept', N'U') IS NULL
-CREATE TABLE open_org_dept (
-  id BIGINT IDENTITY(1,1) PRIMARY KEY,
-  tenant_id NVARCHAR(32) NOT NULL DEFAULT N'',
-  dept_code NVARCHAR(64) NOT NULL,
-  parent_code NVARCHAR(64) NOT NULL DEFAULT N'',
-  ancestors NVARCHAR(512) NOT NULL DEFAULT N'',
-  name NVARCHAR(128) NOT NULL,
-  leader_user NVARCHAR(64) NULL,
-  sort INT NOT NULL DEFAULT 0,
-  status SMALLINT NOT NULL DEFAULT 1,
-  ext_json NVARCHAR(MAX) NULL,
-  updated_at DATETIME2 DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT uk_open_org_dept UNIQUE (tenant_id, dept_code)
-);
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_open_org_dept_parent' AND object_id = OBJECT_ID(N'open_org_dept'))
-CREATE INDEX idx_open_org_dept_parent ON open_org_dept (tenant_id, parent_code);
-
--- 9. 引擎自治人员表
-IF OBJECT_ID(N'open_org_user', N'U') IS NULL
-CREATE TABLE open_org_user (
-  id BIGINT IDENTITY(1,1) PRIMARY KEY,
-  tenant_id NVARCHAR(32) NOT NULL DEFAULT N'',
-  username NVARCHAR(64) NOT NULL,
-  nickname NVARCHAR(128) NOT NULL,
-  dept_code NVARCHAR(64) NOT NULL DEFAULT N'',
-  email NVARCHAR(128) NULL,
-  mobile NVARCHAR(32) NULL,
-  status SMALLINT NOT NULL DEFAULT 1,
-  ext_json NVARCHAR(MAX) NULL,
-  updated_at DATETIME2 DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT uk_open_org_user UNIQUE (tenant_id, username)
-);
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_open_org_user_dept' AND object_id = OBJECT_ID(N'open_org_user'))
-CREATE INDEX idx_open_org_user_dept ON open_org_user (tenant_id, dept_code);
-
--- 10. 引擎自治角色与数据权限表
-IF OBJECT_ID(N'open_org_role', N'U') IS NULL
-CREATE TABLE open_org_role (
-  id BIGINT IDENTITY(1,1) PRIMARY KEY,
-  tenant_id NVARCHAR(32) NOT NULL DEFAULT N'',
-  role_code NVARCHAR(64) NOT NULL,
-  name NVARCHAR(128) NOT NULL,
-  data_scope NVARCHAR(24) NOT NULL DEFAULT N'SELF',
-  status SMALLINT NOT NULL DEFAULT 1,
-  remark NVARCHAR(255) NULL,
-  updated_at DATETIME2 DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT uk_open_org_role UNIQUE (tenant_id, role_code)
-);
-
--- 11. 引擎自治人员-角色关联表
-IF OBJECT_ID(N'open_org_user_role', N'U') IS NULL
-CREATE TABLE open_org_user_role (
-  id BIGINT IDENTITY(1,1) PRIMARY KEY,
-  tenant_id NVARCHAR(32) NOT NULL DEFAULT N'',
-  username NVARCHAR(64) NOT NULL,
-  role_code NVARCHAR(64) NOT NULL,
-  CONSTRAINT uk_open_org_ur UNIQUE (tenant_id, username, role_code)
-);
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_open_org_ur_role' AND object_id = OBJECT_ID(N'open_org_user_role'))
-CREATE INDEX idx_open_org_ur_role ON open_org_user_role (tenant_id, role_code);
-
--- 12. 引擎自治角色-自定义部门数据权限表
-IF OBJECT_ID(N'open_org_role_dept', N'U') IS NULL
-CREATE TABLE open_org_role_dept (
-  id BIGINT IDENTITY(1,1) PRIMARY KEY,
-  tenant_id NVARCHAR(32) NOT NULL DEFAULT N'',
-  role_code NVARCHAR(64) NOT NULL,
-  dept_code NVARCHAR(64) NOT NULL,
-  CONSTRAINT uk_open_org_rd UNIQUE (tenant_id, role_code, dept_code)
-);

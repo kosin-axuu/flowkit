@@ -35,7 +35,6 @@ Flowable 7.1.0 独立可运行引擎应用（默认端口 **`:10082`**），装�
 | `flowable.async-executor-activate` | — | `true` | 开启异步作业执行器（定时事件、异步任务依赖它） |
 | `flowkit.open.access-process-key` | `FLOWKIT_OPEN_ACCESS_PROCESS_KEY` | 空 | 接入申请审批流程定义 key（替代原 `open_flow_binding` 表） |
 | `flowkit.open.database.*` | `FLOWKIT_OPEN_DATABASE_*` | `schema-update=true` 等 | 12 张 `open_*` 表（7 张核心表 + 5 张引擎自治组织表）建表策略、方言、前缀、Schema 与批处理配置（详见 [`flowable-open/README.md`](../flowable-open/README.md)） |
-| `flowkit.open.org-directory.*` | `FLOWKIT_OA_BASE_URL` / `FLOWKIT_OA_AUTH_SECRET` 等 | `http://localhost:10085` / TTL `30s` | `PUBLIC_OA` 调用的公共人事 OA 地址、HMAC 密钥、短 TTL 缓存与超时（详见 `*-open/README.md`） |
 | `flowkit.tour.init-enabled` | `FLOWKIT_TOUR_INIT_ENABLED` | `true` | 是否启动装配 `tour` 巡展定义与演示身份种子（**生产推荐 `false`**） |
 | `flowkit.bridge.*` | `FF_ADMIN_URL` / `HOOK_SECRET` | `http://localhost:10083` | 引擎桥接回调管理端地址与 HMAC 密钥 |
 

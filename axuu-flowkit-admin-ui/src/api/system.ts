@@ -67,57 +67,5 @@ export const openInstances = (params: any) => http.get('/open/instances', {param
 export const openRetryInstanceCallback = (engine: string, id: number) => http.post('/open/instances/' + id + '/retry-callback', null, {params: {engine}}) as Promise<any>
 export const openScopes = (engine: string) => http.get('/open/scopes', {params: {engine}}) as Promise<any>
 
-// ---- 引擎自治组织与数据权限（经 Admin HTTP/HMAC 代理至所选引擎 /api/open/admin/org/**） ----
-export const engineOrgConfig = (engine: string) => http.get('/open/org/config', {params: {engine}}) as Promise<any>
-export const engineOrgDepts = (engine: string, tenantId?: string) => http.get('/open/org/depts', {
-    params: {
-        engine,
-        tenantId: tenantId || undefined
-    }
-}) as Promise<any>
-export const engineOrgDeptSave = (engine: string, data: any, tenantId?: string) => http.post('/open/org/depts', data, {
-    params: {
-        engine,
-        tenantId: tenantId || undefined
-    }
-}) as Promise<any>
-export const engineOrgDeptDelete = (engine: string, deptCode: string, tenantId?: string) => http.delete('/open/org/depts/' + encodeURIComponent(deptCode), {
-    params: {
-        engine,
-        tenantId: tenantId || undefined
-    }
-}) as Promise<any>
-export const engineOrgUsers = (engine: string, params?: any) => http.get('/open/org/users', {params: {engine, ...params}}) as Promise<any>
-export const engineOrgUserSave = (engine: string, data: any, tenantId?: string) => http.post('/open/org/users', data, {
-    params: {
-        engine,
-        tenantId: tenantId || undefined
-    }
-}) as Promise<any>
-export const engineOrgUserDelete = (engine: string, username: string, tenantId?: string) => http.delete('/open/org/users/' + encodeURIComponent(username), {
-    params: {
-        engine,
-        tenantId: tenantId || undefined
-    }
-}) as Promise<any>
-export const engineOrgRoles = (engine: string, tenantId?: string) => http.get('/open/org/roles', {
-    params: {
-        engine,
-        tenantId: tenantId || undefined
-    }
-}) as Promise<any>
-export const engineOrgRoleSave = (engine: string, data: any, tenantId?: string) => http.post('/open/org/roles', data, {
-    params: {
-        engine,
-        tenantId: tenantId || undefined
-    }
-}) as Promise<any>
-export const engineOrgRoleDelete = (engine: string, roleCode: string, tenantId?: string) => http.delete('/open/org/roles/' + encodeURIComponent(roleCode), {
-    params: {
-        engine,
-        tenantId: tenantId || undefined
-    }
-}) as Promise<any>
-
 // ---- 探活（后端 permitAll，用于登录页连通性自检） ----
 export const ping = () => http.get('/ping') as Promise<any>

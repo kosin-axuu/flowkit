@@ -1,6 +1,6 @@
 # flowkit
 
-> 面向 Java 开发者的双引擎 BPM 平台与开放接入实践仓库：集成两套**完全隔离、可任选其一独立部署**的流程引擎（**Camunda 7.24 CE** / **Flowable 7.1**）、零引擎依赖的 Java 17 开放接入 SDK（**axuu-flowkit-open-client**）、统一运行时流程管理平台（**axuu-flowkit-admin** + **axuu-flowkit-admin-ui**）独立业务接入范例（**axuu-flowkit-example**）以及公司公共人事 OA 模拟工程（**axuu-flowkit-oa-mock**）。
+> 面向 Java 开发者的双引擎 BPM 平台与开放接入实践仓库：集成两套**完全隔离、可任选其一独立部署**的流程引擎（**Camunda 7.24 CE** / **Flowable 7.1**）、零引擎依赖的 Java 17 开放接入 SDK（**axuu-flowkit-open-client**）、统一运行时流程管理平台（**axuu-flowkit-admin** + **axuu-flowkit-admin-ui**）以及独立业务接入范例（**axuu-flowkit-example**）。
 
 ![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.12-6DB33F?logo=springboot&logoColor=white)
@@ -20,7 +20,6 @@
 - **单引擎原生开放接入 + 零依赖 SDK**：两套引擎各自内置 `*-open` 模块，直调本引擎原生 Java API 暴露完全对称的 `/api/open/**` 契约，可脱离管理端独立运行；外部 Java 应用可直接引入零引擎、零 Spring 依赖的 [`axuu-flowkit-open-client`](./axuu-flowkit-open-client/README.md)。
 - **运行时流程管理平台**：`axuu-flowkit-admin`（`:10083`）+ [`axuu-flowkit-admin-ui`](./axuu-flowkit-admin-ui/README.md) 仅通过 HTTP 与引擎通信，提供在线建模部署、版本管理、任务工作台、实例运维、流程 BI、组织权限、开放接入与租户管理。
 - **纯引擎边界与业务范例分离**：引擎与管理平台均不内嵌业务代码；具体业务域（请假、立项审批、粮食轮转）统一放在外部示例工程 [`axuu-flowkit-example`](axuu-flowkit-example/README.md) 中演示接入方式。
-- **公司公共组织目录模拟**：独立 [`axuu-flowkit-oa-mock`](axuu-flowkit-oa-mock/README.md)（`:10085`）模拟公司公共人事 OA，提供部门、岗位、人员、角色与数据范围只读目录；`orgMode=PUBLIC_OA` 的接入应用按需查询它，`SELF_MANAGED` 继续在引擎侧 `open_org_*` 自维护。
 
 ---
 
@@ -48,14 +47,12 @@ flowchart LR
         end
         SDK[axuu-flowkit-open-client SDK]
         EX[axuu-flowkit-example :10084<br/>leave / initiation / grain]
-        OA[axuu-flowkit-oa-mock :10085<br/>公共人事 OA 目录]
     end
 
     CA --> DB1[(flowkit_camunda)]
     FA --> DB2[(flowkit_flowable)]
     AM --> DB3[(flowkit_admin)]
     EX --> DB4[(flowkit_example)]
-    OA --> DB5[(flowkit_oa_mock / H2)]
 
     AM -->|官方 REST + HMAC /api/open/admin/**| CA
     AM -->|官方 REST + HMAC /api/open/admin/**| FA
@@ -63,8 +60,6 @@ flowchart LR
     EX -->|使用 SDK 直调 /api/open/**| SDK
     SDK -->|HTTP + X-FK-App| CA
     SDK -->|HTTP + X-FK-App| FA
-    CA -.->|PUBLIC_OA 目录查询| OA
-    FA -.->|PUBLIC_OA 目录查询| OA
     CA -.->|办结回调| EX
     FA -.->|办结回调| EX
     CX -.->|HMAC /api/admin/hooks/**| AM
@@ -78,19 +73,18 @@ flowkit/
 ├── settings.gradle · build.gradle · gradle.properties · gradle/libs.versions.toml
 ├── gradlew · gradlew.bat · gradle/wrapper/        # Gradle 8.10.2
 ├── README.md · GLOSSARY.md · LICENSE
-├── docs/adr/                                      # 架构决策记录（ADR-0001 ~ ADR-0019）
-├── sql/                                           # 数据库初始化脚本（00_create_schemas.sql / 01_oa_mock.sql / 03_biz_admin.sql）
+├── docs/adr/                                      # 架构决策记录（ADR-0001 ~ ADR-0018）
+├── sql/                                           # 数据库初始化脚本（00_create_schemas.sql / 03_biz_admin.sql）
 ├── http/                                          # IntelliJ HTTP Client / VS Code REST Client 联调脚本
 ├── axuu-flowkit-camunda/                          # 独立 Camunda 引擎服务 :10081（5 个子模块）
 ├── axuu-flowkit-flowable/                         # 独立 Flowable 引擎服务 :10082（5 个子模块）
 ├── axuu-flowkit-admin/                            # 运行时流程管理平台后端 :10083
 ├── axuu-flowkit-admin-ui/                         # Vue 3 管理台前端 :5173
 ├── axuu-flowkit-open-client/                      # 零依赖开放接口 Java 17 SDK
-├── axuu-flowkit-example/                      # 独立业务案例仓 :10084（leave / initiation / grain）
-└── axuu-flowkit-oa-mock/                      # 公司公共人事 OA 模拟 :10085（目录 API + 内置管理页）
+└── axuu-flowkit-example/                      # 独立业务案例仓 :10084（leave / initiation / grain）
 ```
 
-### 顶层子项目总览（7 个顶层工程，含 14 个 Gradle 子模块 + 1 个前端工程）
+### 顶层子项目总览（6 个顶层工程，含 13 个 Gradle 子模块 + 1 个前端工程）
 
 | 顶层子项目 | 端口 / 形态 | 生产是否必选 | 一句话定位 |
 |---|---|---|---|
@@ -100,7 +94,6 @@ flowkit/
 | `axuu-flowkit-admin-ui` | `:5173` 或内置 `:10083` | 需管理台时必选 | Vue 3 + `bpmn-js` 可视化流程设计器、工作台与运维管理界面 |
 | `axuu-flowkit-open-client` | Java 17 SDK（JAR） | 外部 Java 系统按需引入 | 零引擎、零 Spring 依赖的开放接口客户端，直连任意单引擎 `/api/open/**` |
 | `axuu-flowkit-example` | `:10084`（Spring Boot） | 否（参考示例） | 外部业务接入范例（请假 / 立项审批 / 粮食轮转），演示两种无侵入集成方式 |
-| `axuu-flowkit-oa-mock` | `:10085`（Spring Boot） | 公共组织模式按需 | 公司公共人事 OA 模拟（部门 / 岗位 / 人员 / 角色 / 数据范围目录 + 内置管理页） |
 
 ---
 
@@ -156,17 +149,6 @@ Maven 坐标 `cn.axuu.flowkit:axuu-flowkit-open-client:1.0.0`，仅依赖 `jacks
 | 粮食轮转 `grain` | `biz_storage_house`、`biz_grain_receipt`、`biz_rotation_plan` | `/grain/ff-adapter/**` | `/api/biz/grain/**` | `biz-grain-receipt.bpmn`、`biz-rotation-plan.bpmn` |
 
 演示两种无引擎侵入的集成模式：① 通过 **CUSTOM 远程表单适配器** 挂入管理台工作台；② 业务系统落本地单据后经 **`FlowkitOpenClient` 直调引擎 `/api/open/**`**，并由 `OpenCallbackController` 接收引擎办结回调（`event="process.completed"`）回写业务终态。
-
-#### 6）`axuu-flowkit-oa-mock`（公司公共人事 OA 模拟，`:10085`）
-
-独立 Spring Boot 3 / JDK 17 子项目，与引擎、管理端、业务示例保持零代码依赖。默认使用文件型 H2（克隆即启动），可切换 MySQL `flowkit_oa_mock`；内置轻量管理页与 Swagger UI，既可直接维护公司部门、岗位、人员和角色数据范围，也向引擎提供只读公共组织目录：
-
-- 目录接口：`/api/oa/depts`、`/api/oa/depts/{code}/sub-codes`、`/api/oa/users`、`/api/oa/users/{username}`、`/api/oa/users/batch-check`、`/api/oa/users/{username}/dept-leader`、`/api/oa/roles`、`/api/oa/positions`；
-- `orgMode=PUBLIC_OA` 的接入应用不申请 `org:sync`，由引擎侧 `ExternalOaOrgProvider` 按短 TTL 缓存查询本目录，故障时 fail-closed；
-- 可选 HMAC-SHA256 验签统一保护 `/api/oa/**`（`/api/oa/health` 除外），默认密钥留空便于本地联调；
-- 详见 [`axuu-flowkit-oa-mock/README.md`](axuu-flowkit-oa-mock/README.md) 与 [ADR-0019](docs/adr/0019-public-oa-as-organization-directory.md)。
-
----
 
 ---
 
@@ -236,7 +218,7 @@ Maven 坐标 `cn.axuu.flowkit:axuu-flowkit-open-client:1.0.0`，仅依赖 `jacks
 
 ### 第一步：初始化数据库
 
-执行 [`sql/`](./sql/README.md) 下的建库与管理库幂等脚本（公共人事 OA 默认 H2，无需先建库）：
+执行 [`sql/`](./sql/README.md) 下仅有的两份幂等脚本：
 
 ```bash
 mysql -uroot -p < sql/00_create_schemas.sql
@@ -246,7 +228,6 @@ mysql -uroot -p < sql/03_biz_admin.sql
 - 引擎 `ACT_*` 表由各引擎首次启动时通过 `schema-update` 自动创建；
 - 各引擎的 7 张 `open_*` 表由 `*-open` 模块在 `flowkit.open.database.schema-update=true`（默认）时模仿 Camunda `schema-update` 机制自动探测方言并加载 `classpath:sql/open-schema-{type}.sql`（支持 `mysql` / `postgres` / `oracle` / `sqlserver` / `h2`）幂等建表；若生产设为 `false`，可直接复制对应 `*-open/src/main/resources/sql/open-schema-{type}.sql` 手动执行；
 - `flowkit_example` 业务表由 `axuu-flowkit-example` 启动时自动创建。
-- `axuu-flowkit-oa-mock` 默认使用文件型 H2；切换 MySQL 时另执行 `sql/01_oa_mock.sql`。
 
 ### 第二步：配置数据源与密钥环境变量
 
@@ -256,10 +237,6 @@ mysql -uroot -p < sql/03_biz_admin.sql
 |---|---|---|
 | `MYSQL_HOST` / `MYSQL_PORT` | 全部应用 | MySQL 主机与端口，默认 `localhost` / `3306` |
 | `MYSQL_USER` / `MYSQL_PASSWORD` | 全部应用 | MySQL 账号与密码（`flowkit_camunda` / `flowkit_flowable` / `flowkit_admin` / `flowkit_example`） |
-| `OA_DB_URL` / `OA_DB_DRIVER` / `OA_DB_USERNAME` / `OA_DB_PASSWORD` | `axuu-flowkit-oa-mock` | 可选切换 MySQL；默认 H2 文件库无需配置 |
-| `OA_AUTH_SECRET` | `axuu-flowkit-oa-mock` | 可选 HMAC-SHA256 共享密钥；非空后 `/api/oa/**`（health 除外）强制验签 |
-| `FLOWKIT_OA_BASE_URL` / `FLOWKIT_OA_AUTH_SECRET` | `camunda-boot` / `flowable-boot` | `PUBLIC_OA` 组织目录基址与可选 HMAC 密钥（对应 `flowkit.open.org-directory.*`；默认基址 `http://localhost:10085`） |
-| `FLOWKIT_OA_CACHE_TTL` / `FLOWKIT_OA_CONNECT_TIMEOUT_MS` / `FLOWKIT_OA_READ_TIMEOUT_MS` | `camunda-boot` / `flowable-boot` | 外部公共 OA 组织目录的短 TTL 缓存与连接/读取超时；不可达且缓存过期时 fail-closed |
 | `HOOK_SECRET` | `camunda-boot` / `flowable-boot` / `admin` | 引擎桥接回调与 `/api/open/admin/**` 的 HMAC-SHA256 共享密钥，三进程必须保持一致 |
 | `JWT_SECRET` | `admin` | 管理端 JWT 签名密钥（生产必须覆盖为随机强密钥） |
 | `RSA_PRIVATE_KEY` | `admin` | 可选，登录口令解密用 PKCS#8 RSA 私钥（留空则每次启动自动生成 2048 位密钥；多实例部署建议固定） |
@@ -424,7 +401,7 @@ Headers: X-FK-Timestamp: <epoch-ms>
 ## 8. 文档导航
 
 - 领域术语表：[GLOSSARY.md](./GLOSSARY.md)
-- 架构决策记录（ADR-0001 ~ ADR-0019）：[docs/adr/](./docs/adr)（含引擎 API 版本漂移实证 [ADR-0008](./docs/adr/0008-engine-api-drift.md)、配置打包规范 [ADR-0009](./docs/adr/0009-config-packaging.md) 与 BPMN/DMN/CMMN 方言差异 [ADR-0010](./docs/adr/0010-engine-dialect-and-schema.md)）
+- 架构决策记录（ADR-0001 ~ ADR-0018）：[docs/adr/](./docs/adr)（含引擎 API 版本漂移实证 [ADR-0008](./docs/adr/0008-engine-api-drift.md)、配置打包规范 [ADR-0009](./docs/adr/0009-config-packaging.md) 与 BPMN/DMN/CMMN 方言差异 [ADR-0010](./docs/adr/0010-engine-dialect-and-schema.md)）
 - 数据库初始化：[sql/README.md](./sql/README.md)
 - Camunda 引擎子模块：[camunda-common](./axuu-flowkit-camunda/camunda-common/README.md) · [camunda-open](./axuu-flowkit-camunda/camunda-open/README.md) · [camunda-bridge](./axuu-flowkit-camunda/camunda-bridge/README.md) · [camunda-tour](./axuu-flowkit-camunda/camunda-tour/README.md) · [camunda-boot](./axuu-flowkit-camunda/camunda-boot/README.md)
 - Flowable 引擎子模块：[flowable-common](./axuu-flowkit-flowable/flowable-common/README.md) · [flowable-open](./axuu-flowkit-flowable/flowable-open/README.md) · [flowable-bridge](./axuu-flowkit-flowable/flowable-bridge/README.md) · [flowable-tour](./axuu-flowkit-flowable/flowable-tour/README.md) · [flowable-boot](./axuu-flowkit-flowable/flowable-boot/README.md)
@@ -432,7 +409,6 @@ Headers: X-FK-Timestamp: <epoch-ms>
 - 管理台前端：[axuu-flowkit-admin-ui/README.md](./axuu-flowkit-admin-ui/README.md)
 - 开放接口 Java SDK：[axuu-flowkit-open-client/README.md](./axuu-flowkit-open-client/README.md)
 - 独立业务案例仓：[axuu-flowkit-example/README.md](axuu-flowkit-example/README.md)
-- 公共人事 OA 模拟：[axuu-flowkit-oa-mock/README.md](axuu-flowkit-oa-mock/README.md)
 
 ---
 

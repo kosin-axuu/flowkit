@@ -87,7 +87,7 @@ public class OpenRuntimeController {
      */
     @Operation(
             summary = "按业务单号查询实例",
-            description = "所需权限：instance:query。在当前 (systemCode, env) 下精确匹配 businessKey，按 id 倒序返回实例及当前在办节点 currentNodes（managed 模式下自动应用数据权限）。")
+            description = "所需权限：instance:query。在当前 (systemCode, env) 下精确匹配 businessKey，按 id 倒序返回实例及当前在办节点 currentNodes。")
     @GetMapping("/instances")
     public ApiResponse<List<Map<String, Object>>> query(
             @Parameter(description = "业务单据号（精确匹配）", example = "LEAVE-1001", required = true)
@@ -96,8 +96,8 @@ public class OpenRuntimeController {
     }
 
     @Operation(
-            summary = "按数据权限分页查询实例",
-            description = "所需权限：instance:query。按当前 (systemCode, env) 与操作人数据权限（managed 模式）分页查询可见的业务流程实例。")
+            summary = "分页查询本应用实例",
+            description = "所需权限：instance:query。按当前 (systemCode, env) 分页查询业务流程实例。")
     @GetMapping("/instances/page")
     public ApiResponse<Map<String, Object>> pageInstances(
             @RequestParam(defaultValue = "1") int page,
@@ -248,12 +248,14 @@ public class OpenRuntimeController {
      */
     @Operation(
             summary = "查询我的待办任务",
-            description = "所需权限：task:query。按请求头 X-FK-Operator 查询当前 (systemCode, env) 下的待办（含直接办理、候选人、候选组），自动隐藏存在未完成加签子任务的父任务。")
+            description = "所需权限：task:query。按请求头 X-FK-Operator 查询当前 (systemCode, env) 下的待办（含直接办理、候选人、以及可选 groups 参数指定的候选组），自动隐藏存在未完成加签子任务的父任务。")
     @GetMapping("/tasks/todo")
     public ApiResponse<List<Map<String, Object>>> todo(
             @Parameter(description = "可选，按业务单据号精确过滤", example = "LEAVE-1001")
-            @RequestParam(required = false) String businessKey) {
-        return ApiResponse.ok(runtime.todo(businessKey));
+            @RequestParam(required = false) String businessKey,
+            @Parameter(description = "可选，当前操作人所属候选组/角色列表（支持逗号分隔或重复传参，如 groups=dept_mgr,finance）", example = "dept_mgr,finance")
+            @RequestParam(required = false) List<String> groups) {
+        return ApiResponse.ok(runtime.todo(businessKey, groups));
     }
 
     /**

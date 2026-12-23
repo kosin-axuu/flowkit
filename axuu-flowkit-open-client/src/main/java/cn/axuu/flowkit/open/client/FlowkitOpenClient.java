@@ -105,47 +105,13 @@ public class FlowkitOpenClient {
     }
 
     /**
-     * 按操作人数据权限分页查询开放业务实例（所需权限：{@code instance:query}）。
+     * 分页查询本应用开放业务实例（所需权限：{@code instance:query}）。
      */
     public JsonNode pageInstances(String operator, int page, int size, String status, String businessKey) {
         StringBuilder path = new StringBuilder("/api/open/instances/page?page=" + page + "&size=" + size);
         if (status != null && !status.isBlank()) path.append("&status=").append(enc(status));
         if (businessKey != null && !businessKey.isBlank()) path.append("&businessKey=").append(enc(businessKey));
         return call("GET", path.toString(), operator, null, null);
-    }
-
-    // ================= 引擎自治组织与权限同步（需 org:query / org:sync） =================
-
-    public JsonNode getIdentityConfig(String operator) {
-        return call("GET", "/api/open/org/identity-config", operator, null, null);
-    }
-
-    public JsonNode listOrgDepts(String operator) {
-        return call("GET", "/api/open/org/depts", operator, null, null);
-    }
-
-    public JsonNode listOrgUsers(String operator, String deptCode, Integer status, String keyword) {
-        StringBuilder path = new StringBuilder("/api/open/org/users?");
-        if (deptCode != null && !deptCode.isBlank()) path.append("deptCode=").append(enc(deptCode)).append("&");
-        if (status != null) path.append("status=").append(status).append("&");
-        if (keyword != null && !keyword.isBlank()) path.append("keyword=").append(enc(keyword)).append("&");
-        return call("GET", path.toString(), operator, null, null);
-    }
-
-    public JsonNode listOrgRoles(String operator) {
-        return call("GET", "/api/open/org/roles", operator, null, null);
-    }
-
-    public JsonNode syncOrgDepts(String operator, String mode, List<Map<String, Object>> items) {
-        return call("POST", "/api/open/org/sync/depts", operator, null, Map.of("mode", mode == null ? "INCREMENTAL" : mode, "items", items));
-    }
-
-    public JsonNode syncOrgUsers(String operator, String mode, List<Map<String, Object>> items) {
-        return call("POST", "/api/open/org/sync/users", operator, null, Map.of("mode", mode == null ? "INCREMENTAL" : mode, "items", items));
-    }
-
-    public JsonNode syncOrgRoles(String operator, String mode, List<Map<String, Object>> items) {
-        return call("POST", "/api/open/org/sync/roles", operator, null, Map.of("mode", mode == null ? "INCREMENTAL" : mode, "items", items));
     }
 
     /**
@@ -198,7 +164,24 @@ public class FlowkitOpenClient {
      * 查询当前操作人待办任务（所需权限：{@code task:query}；{@code businessKey} 可空）。
      */
     public List<Map<String, Object>> todoTasks(String operator, String businessKey) {
-        String q = (businessKey == null || businessKey.isBlank()) ? "" : "?businessKey=" + enc(businessKey);
+        return todoTasks(operator, businessKey, null);
+    }
+
+    /**
+     * 查询当前操作人待办任务（所需权限：{@code task:query}；支持直接传入业务方维护的候选组/角色列表 {@code groups}）。
+     */
+    public List<Map<String, Object>> todoTasks(String operator, String businessKey, List<String> groups) {
+        StringBuilder q = new StringBuilder();
+        if (businessKey != null && !businessKey.isBlank()) {
+            q.append(q.isEmpty() ? "?" : "&").append("businessKey=").append(enc(businessKey));
+        }
+        if (groups != null && !groups.isEmpty()) {
+            String csv = groups.stream().filter(g -> g != null && !g.isBlank()).map(String::trim)
+                    .reduce((a, b) -> a + "," + b).orElse("");
+            if (!csv.isEmpty()) {
+                q.append(q.isEmpty() ? "?" : "&").append("groups=").append(enc(csv));
+            }
+        }
         return convert(call("GET", "/api/open/tasks/todo" + q, operator, null, null), MAP_LIST);
     }
 
