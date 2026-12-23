@@ -77,10 +77,11 @@ export const templateUpdate = (id: number, data: any) => http.put('/bpm/template
 export const templateDelete = (id: number) => http.delete('/bpm/templates/' + id) as Promise<any>
 
 // ---- 发起（归因/注入在 InstanceService.start 已实装） ----
-export const startInstance = (engine: string, definitionId: string, variables: any, businessKey?: string) =>
+export const startInstance = (engine: string, definitionId: string, variables: any, businessKey?: string, nodeAssignees?: Record<string, any>) =>
     http.post('/bpm/instances/start/' + engine + '/' + encodeURIComponent(definitionId), {
         variables,
-        businessKey
+        businessKey,
+        nodeAssignees: nodeAssignees && Object.keys(nodeAssignees).length ? nodeAssignees : undefined
     }) as Promise<any>
 // ---- M9 工作台 / 运维 / 驾驶舱 ----
 export const dashboard = () => http.get('/bpm/dashboard') as Promise<any>

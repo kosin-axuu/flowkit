@@ -94,15 +94,51 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="sd" :title="'发起 · ' + (cur?.name || '')" width="560px">
-      <el-alert v-if="!formFields.length" type="info" :closable="false"
-                title="该模板未绑定表单，将以空变量发起（发起人自动归因已在后端注入）"/>
-      <FormRender v-else :fields="formFields" :model="formValues"/>
+    <el-dialog v-model="sd" :title="'发起 · ' + (cur?.name || '')" width="660px">
+      <FormRender v-if="formFields.length" :fields="formFields" :model="formValues"/>
       <el-form label-width="110px" size="default" style="margin-top:6px">
         <el-form-item label="业务单号">
           <el-input v-model="businessKey" placeholder="可空，businessKey 锚定"/>
         </el-form-item>
       </el-form>
+
+      <div style="margin-top:10px;border-top:1px solid var(--el-border-color-lighter);padding-top:10px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <span style="font-size:13px;font-weight:600">
+            流程变量（variables）
+            <el-text type="info" size="small" style="font-weight:400;margin-left:6px">
+              已自动提取模型中的 ${变量}，可补充网关条件或表达式参数
+            </el-text>
+          </span>
+          <el-button size="small" plain @click="addVarRow">+ 添加变量</el-button>
+        </div>
+        <div v-for="(v, idx) in extraVars" :key="idx"
+             style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+          <el-input v-model="v.key" placeholder="变量名（如 days、amount）" style="width:180px" size="small"/>
+          <el-select v-model="v.type" style="width:95px" size="small">
+            <el-option label="文本" value="string"/>
+            <el-option label="数字" value="number"/>
+            <el-option label="布尔" value="boolean"/>
+          </el-select>
+          <el-switch v-if="v.type === 'boolean'" v-model="v.boolVal" size="small"/>
+          <el-input v-else v-model="v.value" :placeholder="v.type === 'number' ? '如 5000' : '变量值（留空则不传）'"
+                    style="flex:1" size="small"/>
+          <el-button link type="danger" size="small" @click="extraVars.splice(idx, 1)">删</el-button>
+        </div>
+        <el-text v-if="!extraVars.length" type="info" size="small">暂无额外变量，点击右上角「+ 添加变量」可自由传入键值对</el-text>
+      </div>
+
+      <el-collapse v-if="userNodes.length" style="margin-top:12px">
+        <el-collapse-item title="按节点预指定处理人（nodeAssignees，选填）" name="na">
+          <el-form label-width="140px" size="small">
+            <el-form-item v-for="n in userNodes" :key="n.id" :label="n.name + ' (' + n.id + ')'">
+              <el-input v-model="nodeAssigneeMap[n.id]"
+                        placeholder="留空按流程图默认；支持账号、role:角色码、或逗号分隔多账号"/>
+            </el-form-item>
+          </el-form>
+        </el-collapse-item>
+      </el-collapse>
+
       <template #footer>
         <el-button @click="sd=false">取消</el-button>
         <el-button type="primary" :loading="starting" @click="doStart">确认发起</el-button>
@@ -144,6 +180,9 @@ const sd = ref(false);
 const cur = ref<any>(null);
 const formFields = ref<any[]>([]);
 const formValues = reactive<any>({})
+const extraVars = ref<Array<{ key: string; type: 'string' | 'number' | 'boolean'; value: string; boolVal: boolean }>>([])
+const userNodes = ref<Array<{ id: string; name: string }>>([])
+const nodeAssigneeMap = reactive<Record<string, string>>({})
 const businessKey = ref('');
 const starting = ref(false)
 const iconPool = ['Document', 'Suitcase', 'Box', 'Files', 'Promotion', 'Money', 'Tickets', 'Flag', 'Coffee', 'Bicycle']
@@ -250,9 +289,50 @@ async function del(t: any) {
   load()
 }
 
+const BUILTIN_VARS = new Set([
+  'execution', 'task', 'nodeAssignees', 'loopCounter', 'nrOfInstances',
+  'nrOfActiveInstances', 'nrOfCompletedInstances', 'true', 'false', 'null', 'empty', 'and', 'or', 'not'
+])
+
+function parseBpmnMeta(xml?: string) {
+  const vars = new Set<string>()
+  const nodes: Array<{ id: string; name: string }> = []
+  if (!xml) return {vars: [] as string[], nodes}
+  // 提取 ${...} 中的根变量名
+  const exprRe = /\$\{([^}]+)\}/g
+  let m: RegExpExecArray | null
+  while ((m = exprRe.exec(xml)) !== null) {
+    const body = m[1].replace(/'[^']*'|"[^"]*"/g, ' ')
+    const idRe = /\b([a-zA-Z_][a-zA-Z0-9_]*)\b/g
+    let im: RegExpExecArray | null
+    while ((im = idRe.exec(body)) !== null) {
+      const token = im[1]
+      if (!BUILTIN_VARS.has(token) && !token.startsWith('_flowkit_')) vars.add(token)
+    }
+  }
+  try {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml')
+    const list = doc.getElementsByTagNameNS('*', 'userTask')
+    for (let i = 0; i < list.length; i++) {
+      const el = list[i]
+      const id = el.getAttribute('id')
+      if (id) nodes.push({id, name: el.getAttribute('name') || id})
+    }
+  } catch {
+  }
+  return {vars: Array.from(vars), nodes}
+}
+
+function addVarRow() {
+  extraVars.value.push({key: '', type: 'string', value: '', boolVal: false})
+}
+
 async function openStart(t: any) {
   cur.value = t
   Object.keys(formValues).forEach(k => delete formValues[k])
+  Object.keys(nodeAssigneeMap).forEach(k => delete nodeAssigneeMap[k])
+  extraVars.value = []
+  userNodes.value = []
   businessKey.value = ''
   const d = await bpm.definitionGet(t.definitionId)
   if (d?.formType === 'CUSTOM') {
@@ -269,13 +349,48 @@ async function openStart(t: any) {
       formValues[f.field] = f.type === 'number' ? undefined : f.type === 'boolean' ? false : ''
     })
   }
+  const existingKeys = new Set(formFields.value.map((f: any) => f.field))
+  const meta = parseBpmnMeta(d?.modelXml)
+  extraVars.value = meta.vars
+      .filter(k => !existingKeys.has(k))
+      .map(k => ({key: k, type: 'string', value: '', boolVal: false}))
+  userNodes.value = meta.nodes
   sd.value = true
 }
 
 async function doStart() {
   starting.value = true
   try {
-    const r = await bpm.startInstance(cur.value.engine, cur.value.definitionId, {...formValues}, businessKey.value || undefined)
+    const mergedVars: Record<string, any> = {...formValues}
+    for (const row of extraVars.value) {
+      const k = (row.key || '').trim()
+      if (!k) continue
+      if (row.type === 'boolean') {
+        mergedVars[k] = !!row.boolVal
+      } else if (row.type === 'number') {
+        if (row.value !== '' && row.value !== null && row.value !== undefined) {
+          const num = Number(row.value)
+          if (Number.isNaN(num)) {
+            ElMessage.warning(`变量 ${k} 不是有效数字`)
+            return
+          }
+          mergedVars[k] = num
+        }
+      } else if (row.value !== '' && row.value !== null && row.value !== undefined) {
+        mergedVars[k] = row.value
+      }
+    }
+    const na: Record<string, string> = {}
+    for (const [k, v] of Object.entries(nodeAssigneeMap)) {
+      if (v && v.trim()) na[k] = v.trim()
+    }
+    const r = await bpm.startInstance(
+        cur.value.engine,
+        cur.value.definitionId,
+        mergedVars,
+        businessKey.value || undefined,
+        Object.keys(na).length ? na : undefined
+    )
     ElMessage.success('发起成功：实例 ' + (r?.id || ''))
     sd.value = false
   } finally {

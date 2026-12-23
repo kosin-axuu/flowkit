@@ -47,13 +47,19 @@ public class InstanceService {
                            CustomFormService customForms,
                            cn.axuu.flowkit.admin.open.AdminOpenController adminOpen) {
         this.gateways = gatewayList.stream().collect(java.util.stream.Collectors.toMap(EngineGateway::engine, g -> g));
-        this.modelService = modelService; this.taskService = taskService; this.notify = notify; this.startLogMapper = startLogMapper;
-        this.dataScope = dataScope; this.hookLogMapper = hookLogMapper;
+        this.modelService = modelService;
+        this.taskService = taskService;
+        this.notify = notify;
+        this.startLogMapper = startLogMapper;
+        this.dataScope = dataScope;
+        this.hookLogMapper = hookLogMapper;
         this.customForms = customForms;
         this.adminOpen = adminOpen;
     }
 
-    /** 工作台发起：若发起的是该引擎绑定的「接入审批流程」，自动转调 POST /api/open/access-applications 写入 open_access_apply 并在审批通过后自动发码；其余走引擎直启 + 本地归因日志。 */
+    /**
+     * 工作台发起：若发起的是该引擎绑定的「接入审批流程」，自动转调 POST /api/open/access-applications 写入 open_access_apply 并在审批通过后自动发码；其余走引擎直启 + 本地归因日志。
+     */
     public JsonNode start(String engine, String definitionId, String businessKey,
                           Map<String, Object> variables, String startUser) {
         BpmDefinitionInfo snap = modelService.snapshotOf(definitionId);
@@ -80,9 +86,13 @@ public class InstanceService {
             if (applyNo != null && !applyNo.isBlank()) bk = applyNo;
             if (pid != null) {
                 BpmInstanceStartLog log = new BpmInstanceStartLog();
-                log.setEngine(engine); log.setProcessInstanceId(pid); log.setDefinitionId(definitionId);
-                log.setFlowKey(snap.getFlowKey()); log.setProcessName(snap.getName());
-                log.setBusinessKey(bk); log.setStartUser(startUser);
+                log.setEngine(engine);
+                log.setProcessInstanceId(pid);
+                log.setDefinitionId(definitionId);
+                log.setFlowKey(snap.getFlowKey());
+                log.setProcessName(snap.getName());
+                log.setBusinessKey(bk);
+                log.setStartUser(startUser);
                 startLogMapper.insert(log);
             }
             var out = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
@@ -102,9 +112,13 @@ public class InstanceService {
         String pid = inst == null ? null : inst.path("id").asText(null);
         if (pid != null) {
             BpmInstanceStartLog log = new BpmInstanceStartLog();
-            log.setEngine(engine); log.setProcessInstanceId(pid); log.setDefinitionId(definitionId);
-            log.setFlowKey(snap.getFlowKey()); log.setProcessName(snap.getName());
-            log.setBusinessKey(bk); log.setStartUser(startUser);
+            log.setEngine(engine);
+            log.setProcessInstanceId(pid);
+            log.setDefinitionId(definitionId);
+            log.setFlowKey(snap.getFlowKey());
+            log.setProcessName(snap.getName());
+            log.setBusinessKey(bk);
+            log.setStartUser(startUser);
             startLogMapper.insert(log);
             customForms.afterStart(snap, startUser, bk, pid);
         }
@@ -139,7 +153,9 @@ public class InstanceService {
                 new QueryWrapper<BpmInstanceStartLog>().eq("start_user", username).orderByDesc("id"));
     }
 
-    /** 可退回节点：沿 sequenceFlow 可顺序到达当前节点的上游 userTask（结合实例历史轨迹过滤未走过的分支）。 */
+    /**
+     * 可退回节点：沿 sequenceFlow 可顺序到达当前节点的上游 userTask（结合实例历史轨迹过滤未走过的分支）。
+     */
     public List<Map<String, String>> returnableNodes(String engine, String taskId) {
         EngineGateway gw = gateway(engine);
         JsonNode t = gw.task(taskId);
@@ -225,7 +241,9 @@ public class InstanceService {
     }
 
     /** 退回：当前任务 -> 目标节点。BFS 校验 target 沿 sequenceFlow 正向可达 current（芋道 isSequentialReachable 简化版）。 */
-    /** BI 退回留痕（M17）：RETURN 型 hook_log，退回率/退回清单的数据源。 */
+    /**
+     * BI 退回留痕（M17）：RETURN 型 hook_log，退回率/退回清单的数据源。
+     */
     public void returnTask(String engine, String taskId, String targetActivityId, String reason, String username) {
         EngineGateway gw = gateway(engine);
         JsonNode t = gw.task(taskId);
@@ -240,12 +258,16 @@ public class InstanceService {
         gw.changeState(pid, List.of(currentKey), targetActivityId);
         try { // M17：BI 留痕（旁路化）
             cn.axuu.flowkit.admin.model.entity.BpmHookLog h = new cn.axuu.flowkit.admin.model.entity.BpmHookLog();
-            h.setHookType("RETURN"); h.setEngine(engine); h.setProcessInstanceId(pid); h.setActivityId(currentKey);
+            h.setHookType("RETURN");
+            h.setEngine(engine);
+            h.setProcessInstanceId(pid);
+            h.setActivityId(currentKey);
             h.setPayload("{\"from\":\"" + currentKey + "\",\"to\":\"" + targetActivityId + "\",\"by\":\"" + username + "\"}");
             h.setResult("退回至[" + targetActivityId + "]" + (reason == null || reason.isBlank() ? "" : "：" + reason));
             h.setCreatedAt(java.time.LocalDateTime.now());
             hookLogMapper.insert(h);
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) {
+        }
         BpmInstanceStartLog sl = startLogMapper.selectOne(new QueryWrapper<BpmInstanceStartLog>()
                 .eq("engine", engine).eq("process_instance_id", pid));
         // 通知目标节点的候选组成员（谁被打回通知谁）；无组信息时兜底通知发起人
@@ -259,7 +281,9 @@ public class InstanceService {
         }
     }
 
-    /** 撤回：我最近办结的节点，若后继无人办理则把令牌搬回来。 */
+    /**
+     * 撤回：我最近办结的节点，若后继无人办理则把令牌搬回来。
+     */
     public void withdraw(String engine, String processInstanceId, String username) {
         EngineGateway gw = gateway(engine);
         List<Map<String, Object>> myDone = rows(gw.doneTasks(username, 50)).stream()
@@ -283,7 +307,9 @@ public class InstanceService {
         notify.send(username, "bpm_process_reject", "任务已撤回", "你在流程 " + processInstanceId + " 提交的节点 [" + myKey + "] 已被本人撤回重办");
     }
 
-    /** 撤销：发起人终止在途实例（原因留痕走站内信 + 引擎历史删除记录）。 */
+    /**
+     * 撤销：发起人终止在途实例（原因留痕走站内信 + 引擎历史删除记录）。
+     */
     public void cancel(String engine, String processInstanceId, String reason, cn.axuu.flowkit.admin.security.LoginPrincipal p) {
         String username = p.username();
         EngineGateway gw = gateway(engine);
@@ -302,7 +328,9 @@ public class InstanceService {
         }
     }
 
-    /** 从退回后新生成的在办任务上读候选组/候选用户（flowable 任务响应自带；camunda 缺字段则空，走发起人兜底）。 */
+    /**
+     * 从退回后新生成的在办任务上读候选组/候选用户（flowable 任务响应自带；camunda 缺字段则空，走发起人兜底）。
+     */
     private List<String> taskGroups(EngineGateway gw, String pid, String activityId) {
         List<String> groups = new ArrayList<>();
         for (Map<String, Object> o : tasksNow(gw, pid)) {
@@ -351,7 +379,9 @@ public class InstanceService {
         return out;
     }
 
-    /** target 沿顺序流正向可达 current 才允许退回/撤回（并行分支防御，简化为路径存在性）。 */
+    /**
+     * target 沿顺序流正向可达 current 才允许退回/撤回（并行分支防御，简化为路径存在性）。
+     */
     private void assertReachable(String xml, String from, String to) {
         try {
             DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
@@ -388,13 +418,17 @@ public class InstanceService {
     }
     // ================= M5 实例运维（迁移/变量/轨迹） =================
 
-    /** 实例详情归一：flowable 字段 processDefinitionId / camunda 字段 definitionId（7.1/7.24 实证方言差）。 */
+    /**
+     * 实例详情归一：flowable 字段 processDefinitionId / camunda 字段 definitionId（7.1/7.24 实证方言差）。
+     */
     private static String instDefinitionId(JsonNode inst) {
         String id = inst.path("processDefinitionId").asText(null);
         return id != null ? id : inst.path("definitionId").asText(null);
     }
 
-    /** 实例列表分页（支持 all / running / finished，含运行中与已完结）：窗口取数→关键字/数据范围过滤→排序→切片；按实例 ID 精确搜索时兜底直查引擎历史。 */
+    /**
+     * 实例列表分页（支持 all / running / finished，含运行中与已完结）：窗口取数→关键字/数据范围过滤→排序→切片；按实例 ID 精确搜索时兜底直查引擎历史。
+     */
     public Map<String, Object> running(String engine, cn.axuu.flowkit.admin.security.LoginPrincipal p, int page, int size, String keyword) {
         return running(engine, p, page, size, keyword, "all");
     }
@@ -496,7 +530,9 @@ public class InstanceService {
         return m;
     }
 
-    /** 历史轨迹：活动实例（时间正序）+ 意见 + 运行态标记；两边活动字段同名，注释/评论形态在此归一。 */
+    /**
+     * 历史轨迹：活动实例（时间正序）+ 意见 + 运行态标记；两边活动字段同名，注释/评论形态在此归一。
+     */
     public Map<String, Object> trace(String engine, String processInstanceId, cn.axuu.flowkit.admin.security.LoginPrincipal p) {
         dataScope.assertInstanceVisible(p, engine, processInstanceId);
         EngineGateway gw = gateway(engine);
@@ -552,9 +588,12 @@ public class InstanceService {
         return out;
     }
 
-    /** 只读实例变量（详情抽屉）：运行中读 runtime，已完结自动降级读 history。 */
+    /**
+     * 只读实例变量（详情抽屉）：运行中读 runtime，已完结自动降级读 history。
+     */
     public JsonNode variables(String engine, String processInstanceId, cn.axuu.flowkit.admin.security.LoginPrincipal p) {
-        if (noPid(processInstanceId)) return com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode(); // 独立任务无实例上下文：空变量表，绝不打引擎（M11 办理 500 实证）
+        if (noPid(processInstanceId))
+            return com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode(); // 独立任务无实例上下文：空变量表，绝不打引擎（M11 办理 500 实证）
         dataScope.assertInstanceVisible(p, engine, processInstanceId);
         EngineGateway gw = gateway(engine);
         if (gw.instance(processInstanceId) == null) {
@@ -563,12 +602,15 @@ public class InstanceService {
         return gw.instanceVariables(processInstanceId);
     }
 
-    /** 改流程变量（保存后回读，供表单/调试面板直接展示新值）。 */
+    /**
+     * 改流程变量（保存后回读，供表单/调试面板直接展示新值）。
+     */
     public JsonNode setVariables(String engine, String processInstanceId, Map<String, Object> vars, cn.axuu.flowkit.admin.security.LoginPrincipal p) {
         requirePid(processInstanceId);
         dataScope.assertInstanceVisible(p, engine, processInstanceId);
         EngineGateway gw = gateway(engine);
-        if (gw.instance(processInstanceId) == null) throw new BizException("实例不在运行中或不存在（变量修改仅支持在办实例）");
+        if (gw.instance(processInstanceId) == null)
+            throw new BizException("实例不在运行中或不存在（变量修改仅支持在办实例）");
         if (vars == null || vars.isEmpty()) throw new BizException("没有要修改的变量");
         gw.upsertInstanceVariables(processInstanceId, vars);
         return gw.instanceVariables(processInstanceId);
@@ -583,14 +625,22 @@ public class InstanceService {
         return gw.instanceVariables(processInstanceId);
     }
 
-    private static boolean noPid(String pid) { return pid == null || pid.isBlank() || "null".equals(pid); }
-    private static void requirePid(String pid) { if (noPid(pid)) throw new BizException("该任务不关联流程实例（独立任务），不支持变量操作"); }
+    private static boolean noPid(String pid) {
+        return pid == null || pid.isBlank() || "null".equals(pid);
+    }
 
-    /** 迁移前置校验：双方都是 admin 快照、同 flowKey、目标属于该引擎且有 XML。 */
+    private static void requirePid(String pid) {
+        if (noPid(pid)) throw new BizException("该任务不关联流程实例（独立任务），不支持变量操作");
+    }
+
+    /**
+     * 迁移前置校验：双方都是 admin 快照、同 flowKey、目标属于该引擎且有 XML。
+     */
     private BpmDefinitionInfo[] assertMigrationPair(String engine, String srcDef, String tgtDef) {
         BpmDefinitionInfo src = modelService.snapshotOf(srcDef);
         BpmDefinitionInfo tgt = modelService.snapshotOf(tgtDef);
-        if (src == null || tgt == null) throw new BizException("迁移仅支持 admin 部署的定义（bpm_process_definition_info 快照存在）");
+        if (src == null || tgt == null)
+            throw new BizException("迁移仅支持 admin 部署的定义（bpm_process_definition_info 快照存在）");
         if (src.getFlowKey() == null || !src.getFlowKey().equals(tgt.getFlowKey()))
             throw new BizException("只能迁移同一流程 key 的版本（" + src.getFlowKey() + " → " + tgt.getFlowKey() + "）");
         if (!engine.equals(tgt.getEngine())) throw new BizException("目标定义不属于该引擎");
@@ -598,7 +648,9 @@ public class InstanceService {
         return new BpmDefinitionInfo[]{src, tgt};
     }
 
-    /** 迁移预览：camunda 用引擎 generate 指令；flowable 无 REST → 本地 BPMN 同名 diff。unmappedCurrentActivities 非空即需要人工映射。 */
+    /**
+     * 迁移预览：camunda 用引擎 generate 指令；flowable 无 REST → 本地 BPMN 同名 diff。unmappedCurrentActivities 非空即需要人工映射。
+     */
     public Map<String, Object> migrationPreview(String engine, String processInstanceId, String targetDefinitionId, cn.axuu.flowkit.admin.security.LoginPrincipal p) {
         dataScope.assertInstanceVisible(p, engine, processInstanceId);
         EngineGateway gw = gateway(engine);
@@ -654,7 +706,9 @@ public class InstanceService {
         return snap.getModelXml();
     }
 
-    /** 执行迁移：预览 + 显式映射全量覆盖当前活动才放行（防迁完卡死）；成功后站内信通知发起人。 */
+    /**
+     * 执行迁移：预览 + 显式映射全量覆盖当前活动才放行（防迁完卡死）；成功后站内信通知发起人。
+     */
     public void migrate(String engine, String processInstanceId, String targetDefinitionId,
                         List<Map<String, String>> mappings, cn.axuu.flowkit.admin.security.LoginPrincipal p) {
         String username = p.username();
@@ -674,8 +728,9 @@ public class InstanceService {
             effective.add(Map.of("from", m.get("from"), "to", m.get("to")));
             covered.add(m.get("from"));
         }
-        for (String c : current) if (!covered.contains(c))
-            throw new BizException("在办节点[" + c + "]未被映射覆盖，拒绝迁移（防实例卡死）");
+        for (String c : current)
+            if (!covered.contains(c))
+                throw new BizException("在办节点[" + c + "]未被映射覆盖，拒绝迁移（防实例卡死）");
         gw.migrateInstance(processInstanceId, String.valueOf(preview.get("sourceDefinitionId")), targetDefinitionId, effective);
         BpmInstanceStartLog log = startLogMapper.selectOne(new QueryWrapper<BpmInstanceStartLog>()
                 .eq("engine", engine).eq("process_instance_id", processInstanceId));
@@ -683,7 +738,9 @@ public class InstanceService {
                 "你的流程实例已由 " + username + " 迁移至新版本（定义 " + targetDefinitionId + "）");
     }
 
-    /** 流程内全部带 id 的活动节点（迁移映射候选集；排除连线）。 */
+    /**
+     * 流程内全部带 id 的活动节点（迁移映射候选集；排除连线）。
+     */
     private Set<String> flowElementIds(String xml) {
         try {
             DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
@@ -701,6 +758,8 @@ public class InstanceService {
                 }
             }
             return ids;
-        } catch (Exception e) { throw new BizException("模型 XML 解析失败: " + e.getMessage()); }
+        } catch (Exception e) {
+            throw new BizException("模型 XML 解析失败: " + e.getMessage());
+        }
     }
 }

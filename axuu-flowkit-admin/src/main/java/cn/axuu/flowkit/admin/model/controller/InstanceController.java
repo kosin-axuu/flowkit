@@ -7,7 +7,10 @@ import cn.axuu.flowkit.admin.model.service.InstanceService;
 import cn.axuu.flowkit.admin.security.LoginPrincipal;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.JsonNode;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,7 +26,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-/** 实例运维（M4b）：带归因发起、我发起的、撤回、撤销。 */
+/**
+ * 实例运维（M4b）：带归因发起、我发起的、撤回、撤销。
+ */
 @RestController
 @RequestMapping("/api/admin/bpm/instances")
 public class InstanceController {
@@ -35,15 +40,32 @@ public class InstanceController {
         this.printService = printService;
     }
 
-    /** 工作台发起：记录发起人（REST 无认证上下文，归因在 admin 落库）。 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    @Schema(name = "AdminStartInstanceReq", description = "管理台发起流程实例请求体")
+    public record StartInstanceReq(
+            @Schema(description = "业务单据号（选填）", example = "LEAVE-1001")
+            String businessKey,
+            @Schema(description = "初始流程变量键值对（选填，供网关条件/EL 表达式 ${xxx} 与表单回显使用）", example = "{\"days\":3,\"amount\":5000,\"approved\":true}")
+            Map<String, Object> variables,
+            @Schema(description = "可选：按节点 taskDefinitionKey 预指定各节点处理人（支持单账号、role:角色码或逗号分隔多账号）", example = "{\"deptApprove\":\"zhang\",\"financeApprove\":\"li\"}")
+            Map<String, Object> nodeAssignees) {
+    }
+
+    /**
+     * 工作台发起：支持传入业务单号、初始流程变量 variables 及按节点预指定处理人 nodeAssignees。
+     */
+    @Operation(summary = "发起流程实例", description = "按已部署流程定义 ID 发起实例，支持传入 businessKey、初始流程变量 variables 与按节点预指定处理人 nodeAssignees。")
     @PostMapping("/start/{engine}/{definitionId}")
     @PreAuthorize("@perm.has('bpm:instance:start')")
-    public ApiResponse<com.fasterxml.jackson.databind.JsonNode> start(@PathVariable String engine, @PathVariable String definitionId,
-                                                  @AuthenticationPrincipal LoginPrincipal p,
-                                                  @RequestBody(required = false) Map<String, Object> body) {
-        @SuppressWarnings("unchecked")
-        Map<String, Object> vars = body == null ? Map.of() : (Map<String, Object>) body.getOrDefault("variables", Map.of());
-        String bk = body == null ? null : (String) body.get("businessKey");
+    public ApiResponse<com.fasterxml.jackson.databind.JsonNode> start(@PathVariable String engine,
+                                                                      @PathVariable String definitionId,
+                                                                      @AuthenticationPrincipal LoginPrincipal p,
+                                                                      @RequestBody(required = false) StartInstanceReq body) {
+        Map<String, Object> vars = new java.util.LinkedHashMap<>(body == null || body.variables() == null ? Map.of() : body.variables());
+        if (body != null && body.nodeAssignees() != null && !body.nodeAssignees().isEmpty()) {
+            vars.put("nodeAssignees", body.nodeAssignees());
+        }
+        String bk = body == null ? null : body.businessKey();
         return ApiResponse.ok(service.start(engine, definitionId, bk, vars, p.username()));
     }
 
@@ -94,17 +116,19 @@ public class InstanceController {
     @GetMapping("/{engine}/{processInstanceId}/trace")
     @PreAuthorize("@perm.has('bpm:instance:trace')")
     public ApiResponse<Map<String, Object>> trace(@PathVariable String engine, @PathVariable String processInstanceId,
-                                                   @AuthenticationPrincipal LoginPrincipal p) {
+                                                  @AuthenticationPrincipal LoginPrincipal p) {
         return ApiResponse.ok(service.trace(engine, processInstanceId, p));
     }
 
-    /** M15 打印导出：format=html 预览（自包含审批单，含打印/下载工具条）；format=pdf 本机 Chrome headless 渲染。 */
+    /**
+     * M15 打印导出：format=html 预览（自包含审批单，含打印/下载工具条）；format=pdf 本机 Chrome headless 渲染。
+     */
     @GetMapping("/{engine}/{processInstanceId}/print")
     @PreAuthorize("@perm.has('bpm:instance:print')")
     public org.springframework.http.ResponseEntity<byte[]> print(@PathVariable String engine, @PathVariable String processInstanceId,
-                                                             @RequestParam(defaultValue = "html") String format,
-                                                             @AuthenticationPrincipal LoginPrincipal p,
-                                                             jakarta.servlet.http.HttpServletRequest req) {
+                                                                 @RequestParam(defaultValue = "html") String format,
+                                                                 @AuthenticationPrincipal LoginPrincipal p,
+                                                                 jakarta.servlet.http.HttpServletRequest req) {
         boolean defPort = ("http".equals(req.getScheme()) && req.getServerPort() == 80) || ("https".equals(req.getScheme()) && req.getServerPort() == 443);
         String apiBase = req.getScheme() + "://" + req.getServerName() + (defPort ? "" : ":" + req.getServerPort()) + "/api/admin";
         String html = printService.buildHtml(engine, processInstanceId, p, apiBase);
