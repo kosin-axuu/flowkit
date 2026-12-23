@@ -323,9 +323,16 @@ public class OpenEngineAdapter {
      * 单向投影人员至 Camunda 原生 {@code ACT_ID_USER}。
      */
     public void syncNativeUser(String username, String nickname, String email) {
+        String targetName = nickname == null ? username : nickname;
         org.camunda.bpm.engine.identity.User u = identityService.createUserQuery().userId(username).singleResult();
-        if (u == null) u = identityService.newUser(username);
-        u.setFirstName(nickname == null ? username : nickname);
+        if (u != null) {
+            boolean sameName = targetName.equals(u.getFirstName());
+            boolean sameEmail = (email == null) || email.equals(u.getEmail());
+            if (sameName && sameEmail) return;
+        } else {
+            u = identityService.newUser(username);
+        }
+        u.setFirstName(targetName);
         u.setLastName("");
         if (email != null) u.setEmail(email);
         identityService.saveUser(u);
@@ -335,9 +342,11 @@ public class OpenEngineAdapter {
      * 单向投影角色至 Camunda 原生 {@code ACT_ID_GROUP}。
      */
     public void syncNativeGroup(String groupId, String name) {
+        String targetName = name == null ? groupId : name;
         Group g = identityService.createGroupQuery().groupId(groupId).singleResult();
+        if (g != null && targetName.equals(g.getName())) return;
         if (g == null) g = identityService.newGroup(groupId);
-        g.setName(name == null ? groupId : name);
+        g.setName(targetName);
         g.setType("WORKFLOW");
         identityService.saveGroup(g);
     }

@@ -1,5 +1,6 @@
 package cn.axuu.flowkit.camunda.open.dto;
 
+import cn.axuu.flowkit.camunda.open.security.OpenOrgMode;
 import cn.axuu.flowkit.camunda.open.security.OpenScopes;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -29,14 +30,15 @@ public final class OpenRequests {
      * @param reason      接入用途与申请说明（必填）
      * @param owner       系统负责人账号（必填）；当 {@code flowkit.open.strict-identity=true} 时需为引擎已存在用户
      * @param callbackUrl 回调地址（选填，仅支持 {@code http://} 或 {@code https://}）；审批结果与未单独指定回调的业务实例办结通知均 POST 到此地址
-     * @param env         目标环境（必填）：{@code dev} / {@code test} / {@code prod}；同一 {@code (systemCode, env)} 不可同时存在两条审批中的申请
-     * @param tenantId    可选绑定的引擎租户编码（选填，最长 32 字符；留空表示使用公共/无租户流程定义）
+     * @param env            目标环境（必填）：{@code dev} / {@code test} / {@code prod}；同一 {@code (systemCode, env)} 不可同时存在两条审批中的申请
+     * @param tenantId       可选绑定的引擎租户编码（选填，最长 32 字符；当 {@code orgMode=SELF_MANAGED} 时强制绑定为 {@code systemCode}；留空表示使用公共/无租户流程定义）
+     * @param orgMode        组织架构模式（选填，默认 {@link OpenOrgMode#PUBLIC_OA}=复用公司公共人事 OA，禁止申请 {@code org:sync}；{@link OpenOrgMode#SELF_MANAGED}=在引擎内建表自维护独立组织并强制绑定 {@code tenantId=systemCode}，自动开通 {@code org:sync}/{@code org:query}）
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     @Schema(name = "OpenAccessApplyReq", description = "提交接入申请请求体",
             requiredProperties = {"systemCode", "systemName", "clients", "actions", "reason", "owner", "env"})
     public record AccessApplyReq(
-            @Schema(description = "接入系统唯一编码（与 env 共同决定数据隔离边界）", example = "crm", requiredMode = Schema.RequiredMode.REQUIRED)
+            @Schema(description = "接入系统唯一编码（与 env 共同决定数据隔离边界；orgMode=SELF_MANAGED 时强制作为 tenantId，长度须 <= 32）", example = "crm", requiredMode = Schema.RequiredMode.REQUIRED)
             String systemCode,
             @Schema(description = "接入系统中文名称", example = "客户管理系统", requiredMode = Schema.RequiredMode.REQUIRED)
             String systemName,
@@ -63,8 +65,10 @@ public final class OpenRequests {
             String callbackUrl,
             @Schema(description = "目标环境", allowableValues = {"dev", "test", "prod"}, example = "dev", requiredMode = Schema.RequiredMode.REQUIRED)
             String env,
-            @Schema(description = "可选绑定的引擎租户编码（最长 32 字符；留空表示使用公共/无租户流程定义）", example = "SUB-A")
-            String tenantId) {
+            @Schema(description = "可选绑定的引擎租户编码（最长 32 字符；orgMode=SELF_MANAGED 时自动且强制等于 systemCode；留空表示公共流程）", example = "crm")
+            String tenantId,
+            @Schema(description = "组织架构模式（PUBLIC_OA=默认复用公司公共人事 OA，禁止 org:sync；SELF_MANAGED=在引擎内建表自维护组织并强制绑定 tenantId=systemCode，自动开通 org:sync/org:query）", allowableValues = {"PUBLIC_OA", "SELF_MANAGED"}, defaultValue = "PUBLIC_OA", example = "PUBLIC_OA")
+            OpenOrgMode orgMode) {
 
         public Map<String, Object> toMap() {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -77,6 +81,7 @@ public final class OpenRequests {
             m.put("callbackUrl", callbackUrl);
             m.put("env", env);
             m.put("tenantId", tenantId);
+            m.put("orgMode", (orgMode == null ? OpenOrgMode.PUBLIC_OA : orgMode).name());
             return m;
         }
     }

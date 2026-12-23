@@ -164,11 +164,11 @@ function barH(v: number) {
 }
 
 function goInstance(row: any) {
-  router.push({path: '/work/instance', query: {engine: row.engine, pid: row.processInstanceId}})
+  router.push({path: '/ops/instance', query: {engine: row.engine, pid: row.processInstanceId}})
 }
 
 function goPid(row: any) {
-  router.push({path: '/work/instance', query: {engine: row.engine, pid: row.processInstanceId}})
+  router.push({path: '/ops/instance', query: {engine: row.engine, pid: row.processInstanceId}})
 }
 
 async function loadReturns() {

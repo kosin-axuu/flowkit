@@ -117,7 +117,7 @@ async function del(row: any) {
 async function view(row: any) {
   if (row.readFlag === 0) await bpm.ccRead(row.id).catch(() => {
   })
-  router.push({path: '/work/instance', query: {engine: row.engine, pid: row.processInstanceId}})
+  router.push({path: '/ops/instance', query: {engine: row.engine, pid: row.processInstanceId}})
 }
 
 onMounted(load)

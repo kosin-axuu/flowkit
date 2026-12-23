@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  targetNamespace="http://axuu.cn/flowkit/example">
+
+  <!--
+    企业标准员工请假审批流程（完整版，对齐 axuu-flowkit-example leave 远程表单适配器）：
+      入参变量：applicant（申请人）、leaveType（annual/sick/personal）、days（1..30）、reason（事由）
+      审批变量：approved（true=同意 / false=驳回重提或撤回作废）
+      覆盖能力：
+        1. 直属主管初审 + 非中断超时边界定时器（24h 未批自动触发超时督办）
+        2. 驳回打回申请人修改重提闭环 & 撤回作废分支
+        3. 请假类型路由（病假 sick 增加 HR 病假证明核验）
+        4. 天数分级路由（<=3天直走备案 / 4~7天部门总监复审 / >7天并行会签：工作交接确认 + 高管终审）
+        5. HR 考勤备案 + 员工返岗销假确认
+  -->
+  <bpmn:process id="biz_leave" name="员工请假审批流程" isExecutable="true" camunda:historyTimeToLive="P365D">
+
+    <bpmn:startEvent id="start" name="发起请假申请"/>
+
+    <!-- 1. 直属主管初审 + 24小时非中断超时督办 -->
+    <bpmn:userTask id="mgr_approve" name="直属主管初审" camunda:candidateGroups="dept_mgr"/>
+    <bpmn:boundaryEvent id="timer_mgr_urge" name="24小时超时督办" attachedToRef="mgr_approve" cancelActivity="false">
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration>PT24H</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:userTask id="mgr_timeout_supervise" name="主管审批超时督办" camunda:assignee="boss"/>
+    <bpmn:endEvent id="end_urge" name="督办完成"/>
+
+    <bpmn:exclusiveGateway id="gw_mgr_result" name="初审是否通过" default="flow_mgr_pass"/>
+
+    <!-- 2. 驳回修改重提 / 撤回作废闭环 -->
+    <bpmn:userTask id="applicant_revise" name="申请人修改重提" camunda:assignee="${applicant}"/>
+    <bpmn:exclusiveGateway id="gw_revise" name="是否重新提交" default="flow_resubmit"/>
+    <bpmn:endEvent id="end_withdrawn" name="请假已作废"/>
+
+    <!-- 3. 病假证明核验分支 -->
+    <bpmn:exclusiveGateway id="gw_leave_type" name="是否病假" default="flow_not_sick"/>
+    <bpmn:userTask id="hr_medical_check" name="HR病假证明核验" camunda:candidateGroups="hr"/>
+    <bpmn:exclusiveGateway id="gw_type_merge" name="类型核验汇合"/>
+
+    <!-- 4. 请假天数分级审批路由 -->
+    <bpmn:exclusiveGateway id="gw_days_route" name="按请假天数分级" default="flow_short_leave"/>
+
+    <!-- 4.1 中期请假（4~7天）：部门总监复审 -->
+    <bpmn:userTask id="director_approve" name="部门总监复审" camunda:assignee="boss"/>
+    <bpmn:exclusiveGateway id="gw_director_result" name="总监是否同意" default="flow_director_pass"/>
+
+    <!-- 4.2 长假（>7天）：工作交接确认 + 分管领导终审 并行会签 -->
+    <bpmn:parallelGateway id="pg_long_split" name="长假并行拆分"/>
+    <bpmn:userTask id="handover_confirm" name="工作交接确认" camunda:candidateGroups="reviewer"/>
+    <bpmn:userTask id="exec_approve" name="分管领导终审" camunda:candidateGroups="exec_mgr"/>
+    <bpmn:parallelGateway id="pg_long_join" name="长假并行汇聚"/>
+    <bpmn:exclusiveGateway id="gw_long_result" name="长假终审是否同意" default="flow_long_pass"/>
+
+    <!-- 5. HR 考勤备案与员工返岗销假 -->
+    <bpmn:exclusiveGateway id="gw_archive_merge" name="进入考勤备案"/>
+    <bpmn:userTask id="hr_archive" name="HR考勤备案" camunda:candidateGroups="hr"/>
+    <bpmn:userTask id="report_back" name="返岗销假确认" camunda:assignee="${applicant}"/>
+    <bpmn:endEvent id="end_approved" name="请假流程办结"/>
+
+    <!-- 连线定义 -->
+    <bpmn:sequenceFlow id="f_start" sourceRef="start" targetRef="mgr_approve"/>
+    <bpmn:sequenceFlow id="f_urge_1" sourceRef="timer_mgr_urge" targetRef="mgr_timeout_supervise"/>
+    <bpmn:sequenceFlow id="f_urge_2" sourceRef="mgr_timeout_supervise" targetRef="end_urge"/>
+
+    <bpmn:sequenceFlow id="f_mgr_gw" sourceRef="mgr_approve" targetRef="gw_mgr_result"/>
+    <bpmn:sequenceFlow id="flow_mgr_reject" name="驳回修改" sourceRef="gw_mgr_result" targetRef="applicant_revise">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved == false}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_mgr_pass" name="初审通过" sourceRef="gw_mgr_result" targetRef="gw_leave_type"/>
+
+    <bpmn:sequenceFlow id="f_revise_gw" sourceRef="applicant_revise" targetRef="gw_revise"/>
+    <bpmn:sequenceFlow id="flow_withdraw" name="放弃撤回" sourceRef="gw_revise" targetRef="end_withdrawn">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved == false}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_resubmit" name="重新提交" sourceRef="gw_revise" targetRef="mgr_approve"/>
+
+    <bpmn:sequenceFlow id="flow_is_sick" name="病假(sick)" sourceRef="gw_leave_type" targetRef="hr_medical_check">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${leaveType == 'sick'}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_not_sick" name="年假/事假" sourceRef="gw_leave_type" targetRef="gw_type_merge"/>
+    <bpmn:sequenceFlow id="f_medical_merge" sourceRef="hr_medical_check" targetRef="gw_type_merge"/>
+    <bpmn:sequenceFlow id="f_to_days" sourceRef="gw_type_merge" targetRef="gw_days_route"/>
+
+    <bpmn:sequenceFlow id="flow_short_leave" name="短期(≤3天)" sourceRef="gw_days_route" targetRef="gw_archive_merge"/>
+    <bpmn:sequenceFlow id="flow_medium_leave" name="中期(4~7天)" sourceRef="gw_days_route" targetRef="director_approve">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${days > 3 &amp;&amp; days &lt;= 7}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_long_leave" name="长假(＞7天)" sourceRef="gw_days_route" targetRef="pg_long_split">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${days > 7}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="f_dir_gw" sourceRef="director_approve" targetRef="gw_director_result"/>
+    <bpmn:sequenceFlow id="flow_director_reject" name="总监驳回" sourceRef="gw_director_result" targetRef="applicant_revise">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved == false}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_director_pass" name="总监同意" sourceRef="gw_director_result" targetRef="gw_archive_merge"/>
+
+    <bpmn:sequenceFlow id="f_long_a1" sourceRef="pg_long_split" targetRef="handover_confirm"/>
+    <bpmn:sequenceFlow id="f_long_b1" sourceRef="pg_long_split" targetRef="exec_approve"/>
+    <bpmn:sequenceFlow id="f_long_a2" sourceRef="handover_confirm" targetRef="pg_long_join"/>
+    <bpmn:sequenceFlow id="f_long_b2" sourceRef="exec_approve" targetRef="pg_long_join"/>
+    <bpmn:sequenceFlow id="f_long_gw" sourceRef="pg_long_join" targetRef="gw_long_result"/>
+    <bpmn:sequenceFlow id="flow_long_reject" name="终审驳回" sourceRef="gw_long_result" targetRef="applicant_revise">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved == false}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_long_pass" name="终审通过" sourceRef="gw_long_result" targetRef="gw_archive_merge"/>
+
+    <bpmn:sequenceFlow id="f_to_archive" sourceRef="gw_archive_merge" targetRef="hr_archive"/>
+    <bpmn:sequenceFlow id="f_to_report" sourceRef="hr_archive" targetRef="report_back"/>
+    <bpmn:sequenceFlow id="f_end" sourceRef="report_back" targetRef="end_approved"/>
+  </bpmn:process>
+</bpmn:definitions>

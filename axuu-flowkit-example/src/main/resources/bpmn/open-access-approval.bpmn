@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  targetNamespace="http://axuu.cn/flowkit/open">
+
+  <!--
+    开放接入申请审批流程（4人串行审批：技术初审 -> 安全合规 -> 运维评审 -> 负责人终审发码）
+    适配 flowkit.open.access-process-key = open_access_approval：
+      - 任一节点驳回（approved == false）直接终止并触发拒签回调；
+      - 全部 4 人审批通过（approved == true）自动签发授权码并回调申请方。
+  -->
+  <bpmn:process id="open_access_approval" name="开放接入申请审批" isExecutable="true" camunda:historyTimeToLive="P365D">
+
+    <bpmn:startEvent id="start" name="提交接入申请"/>
+
+    <!-- 第 1 关：技术初审（张工 zhang） -->
+    <bpmn:userTask id="arch_review" name="技术架构初审" camunda:assignee="zhang"/>
+    <bpmn:exclusiveGateway id="gw_arch" name="技术初审结果" default="flow_arch_pass"/>
+
+    <!-- 第 2 关：安全合规复核（周法务 zhou） -->
+    <bpmn:userTask id="security_review" name="安全合规复核" camunda:assignee="zhou"/>
+    <bpmn:exclusiveGateway id="gw_security" name="安全复核结果" default="flow_security_pass"/>
+
+    <!-- 第 3 关：运维容量评审（李经理 li） -->
+    <bpmn:userTask id="ops_review" name="运维容量评审" camunda:assignee="li"/>
+    <bpmn:exclusiveGateway id="gw_ops" name="运维评审结果" default="flow_ops_pass"/>
+
+    <!-- 第 4 关：平台负责人终审发码（王总 boss） -->
+    <bpmn:userTask id="boss_approve" name="平台负责人终审" camunda:assignee="boss"/>
+
+    <bpmn:endEvent id="end_approved" name="审批结束"/>
+    <bpmn:endEvent id="end_rejected" name="驳回终止"/>
+
+    <!-- 连线 -->
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="arch_review"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="arch_review" targetRef="gw_arch"/>
+    <bpmn:sequenceFlow id="flow_arch_reject" name="驳回" sourceRef="gw_arch" targetRef="end_rejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved == false}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_arch_pass" name="通过" sourceRef="gw_arch" targetRef="security_review"/>
+
+    <bpmn:sequenceFlow id="f3" sourceRef="security_review" targetRef="gw_security"/>
+    <bpmn:sequenceFlow id="flow_security_reject" name="驳回" sourceRef="gw_security" targetRef="end_rejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved == false}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_security_pass" name="通过" sourceRef="gw_security" targetRef="ops_review"/>
+
+    <bpmn:sequenceFlow id="f4" sourceRef="ops_review" targetRef="gw_ops"/>
+    <bpmn:sequenceFlow id="flow_ops_reject" name="驳回" sourceRef="gw_ops" targetRef="end_rejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved == false}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_ops_pass" name="通过" sourceRef="gw_ops" targetRef="boss_approve"/>
+
+    <bpmn:sequenceFlow id="f5" sourceRef="boss_approve" targetRef="end_approved"/>
+  </bpmn:process>
+</bpmn:definitions>

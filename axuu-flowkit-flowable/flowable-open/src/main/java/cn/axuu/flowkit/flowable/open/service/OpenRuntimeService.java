@@ -116,7 +116,7 @@ public class OpenRuntimeService {
         }
 
         String startDeptCode = null;
-        if (orgService != null && orgService.isManaged()) {
+        if (useEngineOrg(ctx)) {
             orgService.assertUserValidIfManaged(ctx.tenantId, ctx.operator, "发起流程");
             startDeptCode = orgService.resolveUserDept(ctx.tenantId, ctx.operator);
             if (startDeptCode != null) vars.put("_flowkit_start_dept", startDeptCode);
@@ -126,10 +126,13 @@ public class OpenRuntimeService {
                 orgService.assertNodeAssigneesValidIfManaged(ctx.tenantId, nodeAssignees, "启动预校验 nodeAssignees");
                 validateBpmnAssigneeVarsOnStart(ctx.tenantId, def.id(), vars);
             }
+        } else if (vars.get("_flowkit_start_dept") != null) {
+            startDeptCode = str(vars.get("_flowkit_start_dept"));
         }
 
         vars.put("_flowkit_start_by", ctx.operator);
         vars.put("_flowkit_system", ctx.systemCode);
+        vars.put("_flowkit_org_mode", ctx.orgMode.name());
         if (ctx.tenantId != null) vars.put("_flowkit_tenant", ctx.tenantId);
         OpenEngineAdapter.StartedInfo started = engine.startProcess(def.id(), bk, vars);
         store.insertBizInstance(ctx.grantId, ctx.systemCode, ctx.env, ctx.tenantId, started.processInstanceId(),
@@ -265,7 +268,7 @@ public class OpenRuntimeService {
         if (!engine.isInstanceRunning(pid)) throw new BizException("实例已办结，不能修改变量");
         Map<String, Object> vars = mapArg(body != null && body.containsKey("variables") ? body.get("variables") : body);
         if (vars.isEmpty()) throw new BizException("没有要修改的变量");
-        if (orgService != null && orgService.isManaged()
+        if (useEngineOrg(OpenContext.get())
                 && vars.get(OpenTaskAssignConfig.VAR_NODE_ASSIGNEES) instanceof Map<?, ?> na) {
             orgService.assertNodeAssigneesValidIfManaged(OpenContext.get().tenantId, mapArg(na), "修改变量 nodeAssignees");
         }
@@ -312,7 +315,7 @@ public class OpenRuntimeService {
 
     public List<Map<String, Object>> todo(String businessKey) {
         OpenContext ctx = OpenContext.get();
-        List<String> groups = orgService != null
+        List<String> groups = useEngineOrg(ctx)
                 ? orgService.resolveUserGroups(ctx.tenantId, ctx.operator)
                 : engine.userGroups(ctx.operator);
         Set<String> hiddenParents = store.pendingSignParentIds();
@@ -369,18 +372,18 @@ public class OpenRuntimeService {
     public void complete(String taskId, Map<String, Object> body) {
         TaskRef ref = assertOwnedTask(taskId);
         if (store.isAfterSignPending(taskId)) throw new BizException("当前任务存在未完成的后加签子任务，请等待加签人办理");
-        String op = OpenContext.get().operator;
-        String tenantId = OpenContext.get().tenantId;
+        OpenContext ctx = OpenContext.get();
+        String op = ctx.operator;
         String message = body == null ? null : str(body.get("message"));
         Map<String, Object> vars = new LinkedHashMap<>(mapArg(body == null ? null : body.get("variables")));
         Map<String, Object> nextNodeAssignees = body == null ? Map.of() : mapArg(body.get("nextNodeAssignees"));
         List<String> nextAssignees = body == null ? List.of() : toStringList(body.get("nextAssignees"));
         List<String> ccUsers = (body != null && body.get("ccUsers") instanceof List<?> ccList) ? toStringList(ccList) : List.of();
 
-        if (orgService != null && orgService.isManaged()) {
-            orgService.assertNodeAssigneesValidIfManaged(tenantId, nextNodeAssignees, "审批动态指定下一节点处理人");
-            orgService.assertTokensValidIfManaged(tenantId, nextAssignees, "审批动态指定下一节点处理人");
-            orgService.assertTokensValidIfManaged(tenantId, ccUsers, "办理抄送");
+        if (useEngineOrg(ctx)) {
+            orgService.assertNodeAssigneesValidIfManaged(ctx.tenantId, nextNodeAssignees, "审批动态指定下一节点处理人");
+            orgService.assertTokensValidIfManaged(ctx.tenantId, nextAssignees, "审批动态指定下一节点处理人");
+            orgService.assertTokensValidIfManaged(ctx.tenantId, ccUsers, "办理抄送");
         }
         if (!nextNodeAssignees.isEmpty() && ref.pid != null) {
             Map<String, Object> runtimeVars = engine.runtimeVariables(ref.pid);
@@ -448,7 +451,7 @@ public class OpenRuntimeService {
         assertOwnedTask(taskId);
         String to = str(body == null ? null : body.get("to"));
         if (to == null) throw new BizException("目标用户 to 必填");
-        if (orgService != null) orgService.assertUserValidIfManaged(OpenContext.get().tenantId, to, "任务转办");
+        if (useEngineOrg(OpenContext.get())) orgService.assertUserValidIfManaged(OpenContext.get().tenantId, to, "任务转办");
         engine.setAssignee(taskId, to);
     }
 
@@ -456,7 +459,7 @@ public class OpenRuntimeService {
         assertOwnedTask(taskId);
         String to = str(body == null ? null : body.get("to"));
         if (to == null) throw new BizException("目标用户 to 必填");
-        if (orgService != null) orgService.assertUserValidIfManaged(OpenContext.get().tenantId, to, "任务委派");
+        if (useEngineOrg(OpenContext.get())) orgService.assertUserValidIfManaged(OpenContext.get().tenantId, to, "任务委派");
         engine.delegate(taskId, to);
     }
 
@@ -495,7 +498,7 @@ public class OpenRuntimeService {
         }
         List<String> users = toStringList(body == null ? null : body.get("users"));
         if (users.isEmpty()) throw new BizException("加签用户 users 不能为空");
-        if (orgService != null) orgService.assertTokensValidIfManaged(OpenContext.get().tenantId, users, "任务加签");
+        if (useEngineOrg(OpenContext.get())) orgService.assertTokensValidIfManaged(OpenContext.get().tenantId, users, "任务加签");
         String reason = str(body.get("reason"));
         String pname = str(ref.task.get("name"));
         if (pname == null) pname = taskId;
@@ -535,7 +538,7 @@ public class OpenRuntimeService {
         Map<String, Object> biz = assertOwnedInstance(pid);
         List<String> users = toStringList(body == null ? null : body.get("users"));
         if (users.isEmpty()) throw new BizException("抄送用户 users 不能为空");
-        if (orgService != null) orgService.assertTokensValidIfManaged(OpenContext.get().tenantId, users, "流程抄送");
+        if (useEngineOrg(OpenContext.get())) orgService.assertTokensValidIfManaged(OpenContext.get().tenantId, users, "流程抄送");
         return doCc(biz, users, str(body.get("reason")));
     }
 
@@ -764,8 +767,13 @@ public class OpenRuntimeService {
         orgService.assertTokensValidIfManaged(tenantId, toCheck, "启动预校验 BPMN 处理人变量");
     }
 
+    /** 仅当引擎开启 managed 且当前接入应用选择了「自维护组织（orgMode=SELF_MANAGED）」时，才启用引擎内建 open_org_* 校验与数据权限。 */
+    private boolean useEngineOrg(OpenContext ctx) {
+        return ctx != null && ctx.isSelfManagedOrg() && orgService != null && orgService.isManaged();
+    }
+
     private boolean isVisibleByDataScope(Map<String, Object> biz, OpenContext ctx) {
-        if (orgService == null || !orgService.isManaged()) return true;
+        if (!useEngineOrg(ctx)) return true;
         OpenOrgService.DataScope scope = orgService.resolveDataScope(ctx.tenantId, ctx.operator);
         if (scope.allows(str(biz.get("startUser")), str(biz.get("startDeptCode")))) return true;
         String pid = str(biz.get("processInstanceId"));

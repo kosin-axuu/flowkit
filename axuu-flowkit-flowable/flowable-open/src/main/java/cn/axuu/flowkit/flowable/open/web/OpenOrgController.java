@@ -1,6 +1,7 @@
 package cn.axuu.flowkit.flowable.open.web;
 
 import cn.axuu.flowkit.flowable.common.ApiResponse;
+import cn.axuu.flowkit.flowable.common.BizException;
 import cn.axuu.flowkit.flowable.open.dto.OpenOrgRequests;
 import cn.axuu.flowkit.flowable.open.security.OpenContext;
 import cn.axuu.flowkit.flowable.open.service.OpenOrgService;
@@ -38,45 +39,53 @@ public class OpenOrgController {
         return ApiResponse.ok(orgService.identityConfig());
     }
 
-    @Operation(summary = "查询部门列表", description = "所需权限：org:query。按授权码绑定租户隔离返回全部部门节点。")
+    @Operation(summary = "查询部门列表", description = "所需权限：org:query（仅限 orgMode=SELF_MANAGED 在引擎内建表维护组织的应用）。")
     @GetMapping("/depts")
     public ApiResponse<List<Map<String, Object>>> listDepts() {
-        return ApiResponse.ok(orgService.listDepts(OpenContext.get().tenantId));
+        return ApiResponse.ok(orgService.listDepts(requireSelfManagedTenant()));
     }
 
-    @Operation(summary = "查询人员列表", description = "所需权限：org:query。按授权码绑定租户隔离查询人员及其角色列表。")
+    @Operation(summary = "查询人员列表", description = "所需权限：org:query（仅限 orgMode=SELF_MANAGED 在引擎内建表维护组织的应用）。")
     @GetMapping("/users")
     public ApiResponse<List<Map<String, Object>>> listUsers(
             @RequestParam(required = false) String deptCode,
             @RequestParam(required = false) Integer status,
             @RequestParam(required = false) String keyword) {
-        return ApiResponse.ok(orgService.listUsers(OpenContext.get().tenantId, deptCode, status, keyword));
+        return ApiResponse.ok(orgService.listUsers(requireSelfManagedTenant(), deptCode, status, keyword));
     }
 
-    @Operation(summary = "查询角色与数据权限列表", description = "所需权限：org:query。返回角色、dataScope、自定义部门范围及成员列表。")
+    @Operation(summary = "查询角色与数据权限列表", description = "所需权限：org:query（仅限 orgMode=SELF_MANAGED 在引擎内建表维护组织的应用）。")
     @GetMapping("/roles")
     public ApiResponse<List<Map<String, Object>>> listRoles() {
-        return ApiResponse.ok(orgService.listRoles(OpenContext.get().tenantId));
+        return ApiResponse.ok(orgService.listRoles(requireSelfManagedTenant()));
     }
 
-    @Operation(summary = "批量同步部门组织", description = "所需权限：org:sync。支持 INCREMENTAL（增量幂等）与 FULL（全量：缺失部门逻辑停用），自动防环并维护 ancestors。")
+    @Operation(summary = "批量同步部门组织", description = "所需权限：org:sync（且接入申请已指定 orgMode=SELF_MANAGED，租户固定为 systemCode）。")
     @PostMapping("/sync/depts")
     public ApiResponse<Map<String, Object>> syncDepts(@RequestBody OpenOrgRequests.SyncDeptsReq req) {
-        String tenantId = OpenContext.get().tenantId;
+        String tenantId = requireSelfManagedTenant();
         return ApiResponse.ok(orgService.syncDepts(tenantId, req == null ? null : req.mode(), req == null ? null : req.items()));
     }
 
-    @Operation(summary = "批量同步人员", description = "所需权限：org:sync。支持 INCREMENTAL / FULL；全量模式下缺失人员仅逻辑停用并返回在办任务告警。")
+    @Operation(summary = "批量同步人员", description = "所需权限：org:sync（且接入申请已指定 orgMode=SELF_MANAGED，租户固定为 systemCode）。")
     @PostMapping("/sync/users")
     public ApiResponse<Map<String, Object>> syncUsers(@RequestBody OpenOrgRequests.SyncUsersReq req) {
-        String tenantId = OpenContext.get().tenantId;
+        String tenantId = requireSelfManagedTenant();
         return ApiResponse.ok(orgService.syncUsers(tenantId, req == null ? null : req.mode(), req == null ? null : req.items()));
     }
 
-    @Operation(summary = "批量同步角色与数据权限", description = "所需权限：org:sync。支持同步角色、dataScope（ALL/DEPT_AND_CHILD/DEPT_ONLY/CUSTOM_DEPT/SELF）、自定义部门及成员绑定。")
+    @Operation(summary = "批量同步角色与数据权限", description = "所需权限：org:sync（且接入申请已指定 orgMode=SELF_MANAGED，租户固定为 systemCode）。")
     @PostMapping("/sync/roles")
     public ApiResponse<Map<String, Object>> syncRoles(@RequestBody OpenOrgRequests.SyncRolesReq req) {
-        String tenantId = OpenContext.get().tenantId;
+        String tenantId = requireSelfManagedTenant();
         return ApiResponse.ok(orgService.syncRoles(tenantId, req == null ? null : req.mode(), req == null ? null : req.items()));
+    }
+
+    private static String requireSelfManagedTenant() {
+        OpenContext ctx = OpenContext.get();
+        if (!ctx.isSelfManagedOrg() || ctx.tenantId == null || ctx.tenantId.isBlank()) {
+            throw new BizException("当前应用使用公司公共人事 OA（orgMode=PUBLIC_OA），不在引擎内建表维护组织数据；请走公司公共人事 OA 系统，或接入时指定 orgMode=SELF_MANAGED 自维护组织");
+        }
+        return ctx.tenantId;
     }
 }

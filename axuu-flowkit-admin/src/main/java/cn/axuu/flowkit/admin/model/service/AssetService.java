@@ -122,7 +122,19 @@ public class AssetService {
 
     // ---- 定义快照 ----
     public Page<BpmDefinitionInfo> definitions(int page, int size, String engine, String keyword, Integer suspended) {
+        return definitions(page, size, engine, keyword, suspended, true);
+    }
+
+    public Page<BpmDefinitionInfo> definitions(int page, int size, String engine, String keyword, Integer suspended, boolean latestOnly) {
         QueryWrapper<BpmDefinitionInfo> qw = new QueryWrapper<>();
+        if (latestOnly) {
+            qw.apply("NOT EXISTS (SELECT 1 FROM bpm_process_definition_info newer " +
+                    "WHERE newer.engine = bpm_process_definition_info.engine " +
+                    "AND newer.tenant_id = bpm_process_definition_info.tenant_id " +
+                    "AND newer.flow_key = bpm_process_definition_info.flow_key " +
+                    "AND (newer.version > bpm_process_definition_info.version " +
+                    "OR (newer.version = bpm_process_definition_info.version AND newer.id > bpm_process_definition_info.id)))");
+        }
         if (engine != null && !engine.isBlank()) qw.eq("engine", engine);
         if (keyword != null && !keyword.isBlank()) qw.and(w -> w.like("flow_key", keyword).or().like("name", keyword));
         if (suspended != null) qw.eq("suspended", suspended);

@@ -54,11 +54,13 @@ public class OpenApiInterceptor implements HandlerInterceptor {
             if (action == null)
                 throw new BizException("未知开放接口: " + method + " " + uri);
             Map<String, Object> g = access.authorize(code, client, operator, action);
+            OpenOrgMode orgMode = OpenOrgMode.fromStored(g.get("orgMode"));
             OpenContext.set(
                     ((Number) g.get("id")).longValue(),
                     String.valueOf(g.get("systemCode")),
                     String.valueOf(g.get("env")),
                     g.get("tenantId") == null ? null : String.valueOf(g.get("tenantId")),
+                    orgMode,
                     g.get("callbackUrl") == null ? null : String.valueOf(g.get("callbackUrl")),
                     client.trim(),
                     operator.trim(),

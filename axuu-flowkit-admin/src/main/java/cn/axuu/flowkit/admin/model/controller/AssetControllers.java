@@ -80,14 +80,15 @@ class DefinitionQueryController {
     private final AssetService svc;
     DefinitionQueryController(AssetService svc) { this.svc = svc; }
 
-    /** 定义快照分页（流程定义页数据源）。 */
+    /** 定义快照分页（流程定义页数据源；默认 latestOnly=true 仅返回每个流程的最新版本）。 */
     @GetMapping
     @PreAuthorize("@perm.has('bpm:definition:list')")
     public ApiResponse<Page<BpmDefinitionInfo>> page(@RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "10") int size,
                                                      @RequestParam(required = false) String engine,
                                                      @RequestParam(required = false) String keyword,
-                                                     @RequestParam(required = false) Integer suspended) {
-        Page<BpmDefinitionInfo> p = svc.definitions(page, size, engine, keyword, suspended);
+                                                     @RequestParam(required = false) Integer suspended,
+                                                     @RequestParam(defaultValue = "true") boolean latestOnly) {
+        Page<BpmDefinitionInfo> p = svc.definitions(page, size, engine, keyword, suspended, latestOnly);
         p.getRecords().forEach(d -> d.setModelXml(null)); // 列表不带 XML 大字段，详情接口再给
         return ApiResponse.ok(p);
     }

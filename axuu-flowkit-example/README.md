@@ -4,7 +4,7 @@
 
 | 业务线 | 数据表（`flowkit_example`） | CUSTOM 表单适配器 | 业务 API（SDK 直调 `/api/open/**`） | 参考流程模板（`resources/bpmn/`） |
 |---|---|---|---|---|
-| 请假 `leave` | `sample_leave` | `/ff-adapter/**` | — | — |
+| 请假 `leave` | `sample_leave` | `/leave/ff-adapter/**` | — | `biz-leave.bpmn` |
 | 立项审批 `initiation` | `biz_proj_initiation`、`biz_budget_change` | `/initiation/ff-adapter/**` | `GET/POST /api/biz/initiation/**` | `biz-initiation.bpmn` |
 | 粮食轮转 `grain` | `biz_storage_house`、`biz_grain_receipt`、`biz_rotation_plan` | `/grain/ff-adapter/**` | `GET/POST /api/biz/grain/**` | `biz-grain-receipt.bpmn`、`biz-rotation-plan.bpmn` |
 
@@ -77,7 +77,7 @@
 
 - `application.yml`：服务配置（支持根目录 `application-local.yml` 本地覆盖）；
 - `schema.sql`：6 张业务示例表的幂等建表脚本（由 Spring Boot `spring.sql.init.mode=always` 自动执行）；
-- `bpmn/biz-initiation.bpmn`、`bpmn/biz-grain-receipt.bpmn`、`bpmn/biz-rotation-plan.bpmn`：供管理台导入发布的参考 BPMN 流程模板。
+- `bpmn/biz-leave.bpmn`、`bpmn/biz-initiation.bpmn`、`bpmn/biz-grain-receipt.bpmn`、`bpmn/biz-rotation-plan.bpmn`：供管理台导入发布的参考 BPMN 流程模板。
 
 ---
 

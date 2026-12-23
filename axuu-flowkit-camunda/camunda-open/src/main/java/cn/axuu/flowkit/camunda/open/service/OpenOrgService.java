@@ -10,6 +10,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -423,35 +425,69 @@ public class OpenOrgService {
 
     private void projectUserToNative(String tenantId, String username, String nickname, String email, int status, List<String> roles) {
         if (!props.isSyncNativeIdentity()) return;
-        try {
-            engine.syncNativeUser(username, nickname, email);
-            if (status == 1 && roles != null) {
-                for (String rc : roles) {
-                    Map<String, Object> role = store.findRole(tenantId, rc);
-                    engine.syncNativeGroup(rc, role == null ? rc : String.valueOf(role.get("name")));
-                }
-                engine.syncNativeUserMemberships(username, roles);
+        List<String> roleCopy = roles == null ? List.of() : new ArrayList<>(roles);
+        Map<String, String> roleNames = new LinkedHashMap<>();
+        if (status == 1) {
+            for (String rc : roleCopy) {
+                Map<String, Object> role = store.findRole(tenantId, rc);
+                roleNames.put(rc, role == null ? rc : String.valueOf(role.get("name")));
             }
-        } catch (Exception e) {
-            log.warn("投影用户至引擎原生身份表失败 {}: {}", username, e.getMessage());
         }
+        runAfterCommit(() -> {
+            try {
+                engine.syncNativeUser(username, nickname, email);
+                if (status == 1) {
+                    for (Map.Entry<String, String> e : roleNames.entrySet()) {
+                        engine.syncNativeGroup(e.getKey(), e.getValue());
+                    }
+                    engine.syncNativeUserMemberships(username, roleCopy);
+                }
+            } catch (Exception e) {
+                log.warn("投影用户至引擎原生身份表失败 {}: {}", username, e.getMessage());
+            }
+        });
     }
 
     private void projectRoleToNative(String tenantId, String roleCode, String roleName, List<String> usernames) {
         if (!props.isSyncNativeIdentity()) return;
-        try {
-            engine.syncNativeGroup(roleCode, roleName);
-            if (usernames != null) {
-                for (String u : usernames) {
-                    Map<String, Object> user = store.findUser(tenantId, u);
-                    if (user != null) {
-                        engine.syncNativeUser(u, String.valueOf(user.get("nickname")), str(user.get("email")));
-                    }
-                    engine.syncNativeUserMemberships(u, store.listRoleCodesByUser(tenantId, u));
-                }
+        List<Map<String, Object>> memberSnapshots = new ArrayList<>();
+        if (usernames != null) {
+            for (String u : usernames) {
+                Map<String, Object> user = store.findUser(tenantId, u);
+                Map<String, Object> snap = new LinkedHashMap<>();
+                snap.put("username", u);
+                snap.put("nickname", user == null ? u : String.valueOf(user.get("nickname")));
+                snap.put("email", user == null ? null : str(user.get("email")));
+                snap.put("roles", store.listRoleCodesByUser(tenantId, u));
+                memberSnapshots.add(snap);
             }
-        } catch (Exception e) {
-            log.warn("投影角色至引擎原生身份表失败 {}: {}", roleCode, e.getMessage());
+        }
+        runAfterCommit(() -> {
+            try {
+                engine.syncNativeGroup(roleCode, roleName);
+                for (Map<String, Object> m : memberSnapshots) {
+                    String u = String.valueOf(m.get("username"));
+                    engine.syncNativeUser(u, String.valueOf(m.get("nickname")), (String) m.get("email"));
+                    @SuppressWarnings("unchecked")
+                    List<String> rs = (List<String>) m.get("roles");
+                    engine.syncNativeUserMemberships(u, rs);
+                }
+            } catch (Exception e) {
+                log.warn("投影角色至引擎原生身份表失败 {}: {}", roleCode, e.getMessage());
+            }
+        });
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
         }
     }
 

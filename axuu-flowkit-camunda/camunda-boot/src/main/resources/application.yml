@@ -46,8 +46,8 @@ camunda:
 
 flowkit:
   open:
-    # 接入申请审批流程定义 key（替代原 open_flow_binding 表；留空时亦可在管理端运行时动态绑定）
-    access-process-key: ${FLOWKIT_OPEN_ACCESS_PROCESS_KEY:}
+    # 接入申请的审批流程定义 key（替代原 open_flow_binding 表；留空时亦可在管理端运行时动态绑定）
+    access-process-key: ${FLOWKIT_OPEN_ACCESS_PROCESS_KEY:open-access-approval}
     database:
       # 开放接入 12 张 open_* 表建表策略（7 张运行核心表 + 5 张引擎自治组织表，对齐 camunda.bpm.database.schema-update）：true / false / create / create-drop / drop-create
       # 设为 false 时请手工执行 camunda-open/src/main/resources/sql/open-schema-{type}.sql

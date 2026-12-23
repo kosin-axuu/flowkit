@@ -17,24 +17,38 @@ public final class OpenModels {
     /**
      * 提交接入申请请求体（{@code POST /api/open/access-applications}）。
      *
-     * @param systemCode  接入系统唯一编码（必填）
-     * @param systemName  接入系统名称（必填）
-     * @param clients     调用端列表（必填，非空）：{@code web} / {@code app} / {@code server}
-     * @param actions     动作权限列表（必填，非空），见 {@link OpenScopes}
-     * @param reason      申请说明（必填）
-     * @param owner       负责人账号（必填）
-     * @param callbackUrl 审批结果及默认业务办结回调地址（选填，http/https）
-     * @param env         目标环境（必填）：{@code dev} / {@code test} / {@code prod}
-     * @param tenantId    可选绑定的引擎租户编码（选填，最长 32 字符；留空使用公共流程）
+     * @param systemCode     接入系统唯一编码（必填；当 {@code orgMode=SELF_MANAGED} 时作为绑定租户 ID，长度须 <= 32）
+     * @param systemName     接入系统名称（必填）
+     * @param clients        调用端列表（必填，非空）：{@code web} / {@code app} / {@code server}
+     * @param actions        动作权限列表（必填，非空），见 {@link OpenScopes}
+     * @param reason         申请说明（必填）
+     * @param owner          负责人账号（必填）
+     * @param callbackUrl    审批结果及默认业务办结回调地址（选填，http/https）
+     * @param env            目标环境（必填）：{@code dev} / {@code test} / {@code prod}
+     * @param tenantId       可选绑定的引擎租户编码（选填，最长 32 字符；{@code orgMode=SELF_MANAGED} 时强制等于 {@code systemCode}）
+     * @param orgMode        组织架构模式（默认 {@link OpenOrgMode#PUBLIC_OA}=复用公司公共人事 OA；{@link OpenOrgMode#SELF_MANAGED}=自维护并强制绑定 {@code tenantId=systemCode}）
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record AccessApplyReq(
             String systemCode, String systemName, List<String> clients, List<String> actions,
-            String reason, String owner, String callbackUrl, String env, String tenantId) {
-        /** 不绑定租户（使用公共流程）的便捷构造方法。 */
+            String reason, String owner, String callbackUrl, String env, String tenantId,
+            OpenOrgMode orgMode) {
+        /** 使用公司公共人事 OA（{@link OpenOrgMode#PUBLIC_OA}）、不绑定租户的便捷构造方法。 */
         public AccessApplyReq(String systemCode, String systemName, List<String> clients, List<String> actions,
                               String reason, String owner, String callbackUrl, String env) {
-            this(systemCode, systemName, clients, actions, reason, owner, callbackUrl, env, null);
+            this(systemCode, systemName, clients, actions, reason, owner, callbackUrl, env, null, OpenOrgMode.PUBLIC_OA);
+        }
+
+        /** 指定租户且使用公司公共人事 OA（{@link OpenOrgMode#PUBLIC_OA}）的便捷构造方法。 */
+        public AccessApplyReq(String systemCode, String systemName, List<String> clients, List<String> actions,
+                              String reason, String owner, String callbackUrl, String env, String tenantId) {
+            this(systemCode, systemName, clients, actions, reason, owner, callbackUrl, env, tenantId, OpenOrgMode.PUBLIC_OA);
+        }
+
+        /** 自维护组织人员（{@link OpenOrgMode#SELF_MANAGED}）的便捷工厂（自动绑定 {@code tenantId = systemCode}）。 */
+        public static AccessApplyReq selfManaged(String systemCode, String systemName, List<String> clients, List<String> actions,
+                                                 String reason, String owner, String callbackUrl, String env) {
+            return new AccessApplyReq(systemCode, systemName, clients, actions, reason, owner, callbackUrl, env, systemCode, OpenOrgMode.SELF_MANAGED);
         }
     }
 

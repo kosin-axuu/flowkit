@@ -11,7 +11,7 @@
       <el-switch v-else-if="f.type === 'boolean'" v-model="model[f.field]" :disabled="lv(f) === 'READ'"/>
       <el-select v-else-if="f.type === 'select'" v-model="model[f.field]" style="width:100%"
                  :disabled="lv(f) === 'READ'">
-        <el-option v-for="o in f.options || []" :key="o" :label="o" :value="o"/>
+        <el-option v-for="o in f.options || []" :key="optVal(o)" :label="optLabel(o)" :value="optVal(o)"/>
       </el-select>
       <el-date-picker v-else-if="f.type === 'date'" v-model="model[f.field]" type="date" value-format="YYYY-MM-DD"
                       style="width:100%" :disabled="lv(f) === 'READ'"/>
@@ -43,4 +43,6 @@ const list = computed<any[]>(() => {
 })
 const lv = (f: any) => props.perms?.[f.field] || 'EDIT'
 const visibleList = computed(() => list.value.filter(f => lv(f) !== 'HIDDEN'))
+const optVal = (o: any) => (o && typeof o === 'object' ? (o.value ?? o.label) : o)
+const optLabel = (o: any) => (o && typeof o === 'object' ? (o.label ?? o.value) : o)
 </script>

@@ -56,7 +56,7 @@
           </el-button>
           <el-button link type="warning" v-perm="'bpm:model:deploy'" @click="deploy(row)">部署</el-button>
           <el-button link type="info" v-perm="'bpm:model:update'" @click="validate(row)">校验</el-button>
-          <el-button link type="primary" v-perm="'bpm:model:update'" @click="openForm(row)">改名</el-button>
+          <el-button link type="primary" v-perm="'bpm:model:update'" @click="openForm(row)">修改</el-button>
           <el-button link type="info" v-perm="'bpm:model:export'" @click="exportOne(row)">导出</el-button>
           <el-button link type="danger" v-perm="'bpm:model:delete'" @click="del(row)">删除</el-button>
         </template>
@@ -343,8 +343,10 @@ async function validate(row: any) {
   const ws = r.warnings || []
   if (!es.length && !ws.length) ElMessage.success('校验通过，0 错误 0 警告')
   else ElMessageBox.alert(
-      (es.map((e: any) => '错误 行' + (e.line ?? '-') + '：' + e.message).join('<br>') || '') +
-      (ws.map((w: any) => '警告：' + w.message).join('<br>') || ''),
+      [
+        es.map((e: any) => '错误：' + (typeof e === 'string' ? e : ('行' + (e.line ?? '-') + ' ' + e.message))).join('<br>'),
+        ws.map((w: any) => '警告：' + (typeof w === 'string' ? w : w.message)).join('<br>')
+      ].filter(Boolean).join('<br>'),
       '校验结果', {dangerouslyUseHTMLString: true, confirmButtonText: '知道了'})
 }
 

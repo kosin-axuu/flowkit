@@ -24,12 +24,15 @@ import java.util.Set;
 public final class OpenScopes {
     private OpenScopes() {}
 
+    public static final String ORG_SYNC = "org:sync";
+    public static final String ORG_QUERY = "org:query";
+
     /** 允许申请的全部 15 个动作权限标识。 */
     public static final Set<String> ALL = Set.of(
             "instance:start", "instance:query", "instance:withdraw", "instance:variable",
             "task:query", "task:claim", "task:complete", "task:return",
             "task:transfer", "task:delegate", "task:sign", "task:urge", "task:cc",
-            "org:sync", "org:query");
+            ORG_SYNC, ORG_QUERY);
 
     /** 允许申请的调用端标识（{@code X-FK-Client}）。 */
     public static final Set<String> CLIENTS = Set.of("web", "app", "server");

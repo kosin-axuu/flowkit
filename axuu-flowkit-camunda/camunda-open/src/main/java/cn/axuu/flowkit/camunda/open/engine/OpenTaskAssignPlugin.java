@@ -2,6 +2,7 @@ package cn.axuu.flowkit.camunda.open.engine;
 
 import cn.axuu.flowkit.camunda.common.BizException;
 import cn.axuu.flowkit.camunda.open.config.OpenIdentityProperties;
+import cn.axuu.flowkit.camunda.open.security.OpenOrgMode;
 import cn.axuu.flowkit.camunda.open.service.OpenOrgService;
 import org.camunda.bpm.engine.delegate.DelegateTask;
 import org.camunda.bpm.engine.delegate.TaskListener;
@@ -94,11 +95,12 @@ public class OpenTaskAssignPlugin extends AbstractProcessEnginePlugin {
             }
         }
 
-        // 3. managed 模式下运行期二次校验与兜底策略
+        // 3. 仅对「自维护组织（_flowkit_org_mode=SELF_MANAGED）」且开启 managed 校验的实例执行引擎内建组织表二次校验与兜底；
+        //    使用公司外部公共人事 OA（orgMode=PUBLIC_OA）的实例由外部 OA / 调用方决策处理人，引擎不拿 open_org_* 拦截。
         OpenOrgService orgService = orgServiceProvider.getIfAvailable();
         if (orgService == null || !orgService.shouldValidateOnTask()) return;
-        // 仅对开放接入发起的业务实例生效，避免干扰 tour 巡展内置演示账号
         if (task.getVariable("_flowkit_system") == null) return;
+        if (!OpenOrgMode.fromStored(task.getVariable("_flowkit_org_mode")).isSelfManaged()) return;
 
         String tenantId = task.getTenantId();
         if (tenantId == null || tenantId.isBlank()) {

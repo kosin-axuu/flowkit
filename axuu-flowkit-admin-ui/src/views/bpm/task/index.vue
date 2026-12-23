@@ -80,7 +80,7 @@
           <el-table-column prop="endTime" label="办结时间" width="190"/>
           <el-table-column label="" min-width="120">
             <template #default="{ row }">
-              <el-button link type="primary" @click="$router.push('/work/instance?pid=' + row.processInstanceId)">
+              <el-button link type="primary" @click="$router.push('/ops/instance?pid=' + row.processInstanceId)">
                 看实例
               </el-button>
             </template>
@@ -95,7 +95,7 @@
             <div class="mc-sub">{{ row.taskDefinitionKey }} · {{ row.endTime }}</div>
             <div class="mc-acts">
               <el-button size="small" text type="primary"
-                         @click="$router.push('/work/instance?pid=' + row.processInstanceId)">看实例
+                         @click="$router.push('/ops/instance?pid=' + row.processInstanceId)">看实例
               </el-button>
             </div>
           </div>
@@ -117,7 +117,7 @@
           <el-table-column prop="createdAt" label="发起时间" width="180"/>
           <el-table-column label="操作" width="250">
             <template #default="{ row }">
-              <el-button link type="primary" @click="$router.push('/work/instance?pid=' + row.processInstanceId)">追踪
+              <el-button link type="primary" @click="$router.push('/ops/instance?pid=' + row.processInstanceId)">追踪
               </el-button>
               <el-button link type="warning" v-perm="'bpm:task:withdraw'" @click="withdraw(row)">撤回</el-button>
               <el-button link type="danger" v-perm="'bpm:instance:cancel'" @click="cancel(row)">撤销</el-button>
@@ -132,7 +132,7 @@
             <div class="mc-sub">{{ row.createdAt }}</div>
             <div class="mc-acts">
               <el-button size="small" text type="primary"
-                         @click="$router.push('/work/instance?pid=' + row.processInstanceId)">追踪
+                         @click="$router.push('/ops/instance?pid=' + row.processInstanceId)">追踪
               </el-button>
               <el-button size="small" text type="warning" v-perm="'bpm:task:withdraw'" @click="withdraw(row)">撤回
               </el-button>

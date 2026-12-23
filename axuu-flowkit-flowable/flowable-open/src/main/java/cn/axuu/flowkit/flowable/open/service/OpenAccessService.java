@@ -1,6 +1,7 @@
 package cn.axuu.flowkit.flowable.open.service;
 
 import cn.axuu.flowkit.flowable.open.engine.OpenEngineAdapter;
+import cn.axuu.flowkit.flowable.open.security.OpenOrgMode;
 import cn.axuu.flowkit.flowable.open.security.OpenScopes;
 import cn.axuu.flowkit.flowable.open.store.OpenStore;
 
@@ -78,8 +79,23 @@ public class OpenAccessService {
         String actions = joinList(body.get("actions"), OpenScopes.ALL, "动作");
         String callback = str(body.get("callbackUrl"));
         String tenantId = str(body.get("tenantId"));
-        if (tenantId != null && tenantId.length() > 32) {
-            throw new BizException("tenantId 长度不能超过 32");
+        OpenOrgMode orgMode = OpenOrgMode.parseStrict(body.get("orgMode"));
+        if (orgMode.isSelfManaged()) {
+            if (systemCode.length() > 32) {
+                throw new BizException("自维护组织（orgMode=SELF_MANAGED）时 systemCode 将作为租户 ID，长度不能超过 32");
+            }
+            if (tenantId != null && !tenantId.equals(systemCode)) {
+                throw new BizException("自维护组织（orgMode=SELF_MANAGED）时必须绑定 tenantId=systemCode（" + systemCode + "），不可指定其他租户");
+            }
+            tenantId = systemCode;
+            actions = ensureActions(actions, OpenScopes.ORG_SYNC, OpenScopes.ORG_QUERY);
+        } else {
+            if (hasScope(actions, OpenScopes.ORG_SYNC)) {
+                throw new BizException("使用公司公共人事 OA（orgMode=PUBLIC_OA）时不允许申请 org:sync 写权限；如需自维护请指定 orgMode=SELF_MANAGED");
+            }
+            if (tenantId != null && tenantId.length() > 32) {
+                throw new BizException("tenantId 长度不能超过 32");
+            }
         }
         if (callback != null && !(callback.startsWith("http://") || callback.startsWith("https://"))) {
             throw new BizException("callbackUrl 只能是 http 或 https");
@@ -97,7 +113,7 @@ public class OpenAccessService {
         if (def == null) throw new BizException("接入审批流程未发布或已挂起: " + processKey);
 
         String applyNo = "ACCESS-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        long applyId = store.insertApply(applyNo, systemCode, systemName, clients, actions, reason, owner, callback, env, tenantId, def.id());
+        long applyId = store.insertApply(applyNo, systemCode, systemName, clients, actions, reason, owner, callback, env, tenantId, orgMode.name(), def.id());
 
         Map<String, Object> vars = new LinkedHashMap<>();
         vars.put("applyNo", applyNo);
@@ -109,6 +125,7 @@ public class OpenAccessService {
         vars.put("owner", owner);
         vars.put("env", env);
         vars.put("tenantId", tenantId == null ? "" : tenantId);
+        vars.put("orgMode", orgMode.name());
         vars.put("callbackUrl", callback == null ? "" : callback);
         vars.put("_flowkit_start_by", owner);
         OpenEngineAdapter.StartedInfo started = engine.startProcess(def.id(), applyNo, vars);
@@ -117,6 +134,8 @@ public class OpenAccessService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("applyNo", applyNo);
         out.put("status", "PENDING");
+        out.put("orgMode", orgMode.name());
+        out.put("tenantId", tenantId == null ? "" : tenantId);
         out.put("processInstanceId", started.processInstanceId());
         return out;
     }
@@ -130,6 +149,7 @@ public class OpenAccessService {
         out.put("systemCode", a.get("systemCode"));
         out.put("env", a.get("env"));
         out.put("tenantId", a.get("tenantId"));
+        out.put("orgMode", OpenOrgMode.fromStored(a.get("orgMode")).name());
         out.put("decidedAt", a.get("decidedAt"));
         return out;
     }
@@ -234,6 +254,7 @@ public class OpenAccessService {
             String secret = UUID.randomUUID().toString().replace("-", "");
             String code = "fk_" + prefix + "_" + secret;
             grantId = store.insertGrant(id, str(a.get("systemCode")), str(a.get("env")), str(a.get("tenantId")),
+                    OpenOrgMode.fromStored(a.get("orgMode")).name(),
                     str(a.get("clients")), str(a.get("actions")), str(a.get("callbackUrl")),
                     prefix, sha256(code), code, LocalDateTime.now().plusDays(365));
             status = "APPROVED";
@@ -259,6 +280,7 @@ public class OpenAccessService {
             body.put("systemCode", a.get("systemCode"));
             body.put("env", a.get("env"));
             if (a.get("tenantId") != null) body.put("tenantId", a.get("tenantId"));
+            body.put("orgMode", OpenOrgMode.fromStored(a.get("orgMode")).name());
             if ("APPROVED".equals(a.get("status")) && str(a.get("plainCode")) != null) {
                 body.put("authCode", a.get("plainCode"));
             }
@@ -271,6 +293,25 @@ public class OpenAccessService {
             store.updateApplyCallback(id, "FAIL", retries + 1, OpenStore.trunc(msg, 250));
             log.warn("接入回调失败 {}: {}", a.get("applyNo"), msg);
         }
+    }
+
+    private static boolean hasScope(String csv, String scope) {
+        if (csv == null || scope == null) return false;
+        for (String s : csv.split(",")) {
+            if (scope.equals(s.trim())) return true;
+        }
+        return false;
+    }
+
+    private static String ensureActions(String csv, String... required) {
+        Set<String> set = new LinkedHashSet<>();
+        if (csv != null) {
+            for (String s : csv.split(",")) {
+                if (!s.isBlank()) set.add(s.trim());
+            }
+        }
+        for (String r : required) set.add(r);
+        return String.join(",", set);
     }
 
     static Boolean extractApproved(Map<String, Object> vars) {

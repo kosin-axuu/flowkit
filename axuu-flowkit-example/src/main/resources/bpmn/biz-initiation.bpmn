@@ -2,7 +2,7 @@
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
              xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
              targetNamespace="http://axuu.cn/flowkit/example">
-  <process id="biz_initiation" name="项目立项审批" isExecutable="true">
+  <process id="biz_initiation" name="项目立项审批" isExecutable="true" camunda:historyTimeToLive="P365D">
     <startEvent id="start" name="发起立项"/>
     <sequenceFlow id="f1" sourceRef="start" targetRef="dept_review"/>
     <userTask id="dept_review" name="部门初审" camunda:candidateGroups="dept-review"/>

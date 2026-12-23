@@ -15,6 +15,7 @@
         <el-option label="激活" :value="0"/>
         <el-option label="挂起" :value="1"/>
       </el-select>
+      <el-checkbox v-model="q.latestOnly" @change="load(1)" style="margin:0 4px">仅看最新版本</el-checkbox>
       <el-button type="primary" @click="load(1)">查询</el-button>
     </div>
     <el-table :data="rows" border v-loading="loading">
@@ -66,7 +67,7 @@ import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import * as bpm from '@/api/bpm'
 
-const q = reactive<any>({page: 1, size: 10, keyword: '', engine: '', suspended: undefined})
+const q = reactive<any>({page: 1, size: 10, keyword: '', engine: '', suspended: undefined, latestOnly: true})
 const rows = ref<any[]>([]);
 const total = ref(0);
 const loading = ref(false)
@@ -80,7 +81,8 @@ async function load(p?: number) {
       size: q.size,
       keyword: q.keyword || undefined,
       engine: q.engine || undefined,
-      suspended: q.suspended ?? undefined
+      suspended: q.suspended ?? undefined,
+      latestOnly: q.latestOnly
     });
     rows.value = d.records;
     total.value = d.total

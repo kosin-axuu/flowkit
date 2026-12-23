@@ -54,10 +54,14 @@ public class ModelService {
 
     public Page<BpmModel> page(int page, int size, String keyword, String engine, String status, Long categoryId) {
         QueryWrapper<BpmModel> qw = new QueryWrapper<>();
-        if (keyword != null && !keyword.isBlank()) qw.and(w -> w.like("name", keyword).or().like("`key`", keyword));
-        if (engine != null && !engine.isBlank()) qw.eq("engine", engine);
-        if (status != null && !status.isBlank()) qw.eq("status", status);
-        if (categoryId != null) qw.eq("category_id", categoryId);
+        if (keyword != null && !keyword.isBlank())
+            qw.and(w -> w.like("name", keyword).or().like("`key`", keyword));
+        if (engine != null && !engine.isBlank())
+            qw.eq("engine", engine);
+        if (status != null && !status.isBlank())
+            qw.eq("status", status);
+        if (categoryId != null)
+            qw.eq("category_id", categoryId);
         Page<BpmModel> p = modelMapper.selectPage(new Page<>(page, size), qw.orderByDesc("id"));
         p.getRecords().forEach(m -> m.setBpmnXml(null)); // 列表不带大字段
         return p;

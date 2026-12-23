@@ -65,6 +65,12 @@
               <span v-else style="color:var(--color-ink-subtle)">公共</span>
             </template>
           </el-table-column>
+          <el-table-column label="组织模式" width="120">
+            <template #default="{ row }">
+              <el-tag v-if="row.orgMode === 'SELF_MANAGED'" size="small" type="warning">自维护组织</el-tag>
+              <el-tag v-else size="small" type="info">公司公共 OA</el-tag>
+            </template>
+          </el-table-column>
           <el-table-column prop="clients" label="端" width="110"/>
           <el-table-column prop="actions" label="动作" min-width="170" show-overflow-tooltip/>
           <el-table-column prop="owner" label="负责人" width="90"/>

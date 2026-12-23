@@ -192,17 +192,6 @@ CREATE TABLE IF NOT EXISTS bpm_form (
   deleted TINYINT NOT NULL DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS bpm_user_group (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(64) NOT NULL,
-  description VARCHAR(255),
-  user_ids VARCHAR(1024) COMMENT 'sys_user.username 逗号分隔',
-  status TINYINT NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  deleted TINYINT NOT NULL DEFAULT 0
-);
-
 CREATE TABLE IF NOT EXISTS bpm_form_adapter (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   code VARCHAR(64) NOT NULL COMMENT '适配器编码，模型 form_adapter_code 引用',
@@ -406,15 +395,16 @@ INSERT IGNORE INTO bpm_category (id, name, sort, status) VALUES
  (4,'财务费用',40,1);
 
 INSERT IGNORE INTO bpm_form_adapter (id, code, name, base_url, hmac_secret, timeout_ms, status, remark) VALUES
- (1,'leave','请假单（example）','http://localhost:10084',NULL,8000,1,'axuu-flowkit-example leave 适配器演示'),
+ (1,'leave','请假单（example）','http://localhost:10084/leave',NULL,8000,1,'axuu-flowkit-example leave 适配器演示'),
  (2,'initiation','项目立项（example）','http://localhost:10084/initiation',NULL,8000,1,'axuu-flowkit-example 立项审批域适配器'),
  (3,'grain','粮食入库（example）','http://localhost:10084/grain',NULL,8000,1,'axuu-flowkit-example 粮食轮转域适配器');
 
--- 一级菜单细化：工作台 / 流程设计 / 流程分析 / 系统管理（旧「流程中心」id=2 停用）
+-- 五大一级菜单：个人工作台 / 流程设计 / 流程运维 / 开放平台 / 系统管理
 INSERT IGNORE INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort) VALUES
- (3,0,'工作台','M','/work',NULL,NULL,'Monitor',10),
+ (3,0,'个人工作台','M','/work',NULL,NULL,'Monitor',10),
  (4,0,'流程设计','M','/design',NULL,NULL,'SetUp',20),
- (5,0,'流程分析','M','/analyze',NULL,NULL,'DataAnalysis',30),
+ (5,0,'流程运维','M','/ops',NULL,NULL,'DataAnalysis',30),
+ (6,0,'开放平台','M','/open',NULL,NULL,'Connection',40),
  (1,0,'系统管理','M','/system',NULL,NULL,'Setting',90),
  (101,1,'用户管理','C','user','system/user/index','system:user:list','User',1),
  (1011,101,'新增用户','F',NULL,NULL,'system:user:create',NULL,1),
@@ -424,9 +414,9 @@ INSERT IGNORE INTO sys_menu (id, parent_id, name, type, path, component, perms, 
  (103,1,'岗位管理','C','post','system/post/index','system:post:list','Postcard',3),
  (104,1,'角色管理','C','role','system/role/index','system:role:list','UserFilled',4),
  (105,1,'菜单管理','C','menu','system/menu/index','system:menu:list','Menu',5),
- (107,1,'操作日志','C','operlog','system/operlog/index','system:operlog:list','Document',7),
+ (107,1,'操作日志','C','operlog','system/operlog/index','system:operlog:list','Document',6),
  (1071,107,'删除日志','F',NULL,NULL,'system:operlog:delete',NULL,1),
- (209,3,'流程模板','C','template','bpm/template/index','bpm:template:list','Stamp',1),
+ (209,3,'流程发起','C','template','bpm/template/index','bpm:template:list','Stamp',1),
  (2091,209,'新增模板','F',NULL,NULL,'bpm:template:create',NULL,1),
  (2092,209,'修改模板','F',NULL,NULL,'bpm:template:update',NULL,2),
  (2093,209,'删除模板','F',NULL,NULL,'bpm:template:delete',NULL,3),
@@ -438,14 +428,7 @@ INSERT IGNORE INTO sys_menu (id, parent_id, name, type, path, component, perms, 
  (210,3,'我的抄送','C','cc','bpm/cc/index','bpm:cc:query','CopyDocument',3),
  (2101,210,'抄送查询','F',NULL,NULL,'bpm:cc:query',NULL,1),
  (2102,210,'抄送已读','F',NULL,NULL,'bpm:cc:read',NULL,2),
- (207,3,'流程实例','C','instance','bpm/instance/index','bpm:instance:list','Monitor',4),
- (2071,207,'撤销实例','F',NULL,NULL,'bpm:instance:cancel',NULL,1),
- (2072,207,'发起流程','F',NULL,NULL,'bpm:instance:start',NULL,2),
- (2073,207,'修改变量','F',NULL,NULL,'bpm:instance:variable',NULL,3),
- (2074,207,'实例迁移','F',NULL,NULL,'bpm:instance:migrate',NULL,4),
- (2075,207,'历史轨迹','F',NULL,NULL,'bpm:instance:trace',NULL,5),
- (2076,207,'打印导出','F',NULL,NULL,'bpm:instance:print',NULL,6),
- (208,3,'消息中心','C','notice','system/notice/index','system:notice:list','Bell',5),
+ (208,3,'消息中心','C','notice','system/notice/index','system:notice:list','Bell',4),
  (2081,208,'标记已读','F',NULL,NULL,'system:notice:update',NULL,1),
  (201,4,'流程分类','C','category','bpm/category/index','bpm:category:list','FolderOpened',1),
  (2011,201,'新增分类','F',NULL,NULL,'bpm:category:create',NULL,1),
@@ -457,53 +440,57 @@ INSERT IGNORE INTO sys_menu (id, parent_id, name, type, path, component, perms, 
  (2023,202,'删除模型','F',NULL,NULL,'bpm:model:delete',NULL,3),
  (2024,202,'部署发布','F',NULL,NULL,'bpm:model:deploy',NULL,4),
  (2025,202,'导入导出','F',NULL,NULL,'bpm:model:export',NULL,5),
- (203,4,'流程定义','C','definition','bpm/definition/index','bpm:definition:list','Collection',3),
- (2031,203,'定义运维','F',NULL,NULL,'bpm:definition:update',NULL,1),
- (204,4,'表单设计','C','form','bpm/form/index','bpm:form:list','EditPen',4),
+ (204,4,'表单设计','C','form','bpm/form/index','bpm:form:list','EditPen',3),
  (2041,204,'新增表单','F',NULL,NULL,'bpm:form:create',NULL,1),
  (2042,204,'修改表单','F',NULL,NULL,'bpm:form:update',NULL,2),
  (2043,204,'删除表单','F',NULL,NULL,'bpm:form:delete',NULL,3),
- (212,4,'表单适配器','C','adapter','bpm/adapter/index','bpm:adapter:list','Connection',5),
+ (212,4,'表单适配器','C','adapter','bpm/adapter/index','bpm:adapter:list','Connection',4),
  (2121,212,'新建适配器','F',NULL,NULL,'bpm:adapter:create',NULL,1),
  (2122,212,'编辑适配器','F',NULL,NULL,'bpm:adapter:update',NULL,2),
  (2123,212,'删除适配器','F',NULL,NULL,'bpm:adapter:delete',NULL,3),
- (205,4,'工作台用户组','C','usergroup','bpm/usergroup/index','bpm:user-group:list','Avatar',6),
- (211,5,'流程分析','C','bi','bpm/bi/index','bpm:bi:view','DataAnalysis',1),
+ (203,5,'流程定义','C','definition','bpm/definition/index','bpm:definition:list','Collection',1),
+ (2031,203,'定义运维','F',NULL,NULL,'bpm:definition:update',NULL,1),
+ (207,5,'流程实例','C','instance','bpm/instance/index','bpm:instance:list','Monitor',2),
+ (2071,207,'撤销实例','F',NULL,NULL,'bpm:instance:cancel',NULL,1),
+ (2072,207,'发起流程','F',NULL,NULL,'bpm:instance:start',NULL,2),
+ (2073,207,'修改变量','F',NULL,NULL,'bpm:instance:variable',NULL,3),
+ (2074,207,'实例迁移','F',NULL,NULL,'bpm:instance:migrate',NULL,4),
+ (2075,207,'历史轨迹','F',NULL,NULL,'bpm:instance:trace',NULL,5),
+ (2076,207,'打印导出','F',NULL,NULL,'bpm:instance:print',NULL,6),
+ (211,5,'流程分析','C','bi','bpm/bi/index','bpm:bi:view','DataAnalysis',3),
  (2111,211,'BI 查看','F',NULL,NULL,'bpm:bi:view',NULL,1),
- (108,1,'开放接入','C','access','system/access/index','system:access:list','Key',8),
+ (108,6,'开放接入','C','access','system/access/index','system:access:list','Key',1),
  (1081,108,'接入配置','F',NULL,NULL,'system:access:update',NULL,1),
  (106,108,'租户查询','F',NULL,NULL,'system:tenant:list',NULL,2),
  (1061,108,'新增租户','F',NULL,NULL,'system:tenant:create',NULL,3),
  (1062,108,'修改租户','F',NULL,NULL,'system:tenant:update',NULL,4),
  (1063,108,'删除租户','F',NULL,NULL,'system:tenant:delete',NULL,5),
- (109,1,'调用审计','C','audit','system/audit/index','system:audit:list','Notebook',9);
+ (109,6,'调用审计','C','audit','system/audit/index','system:audit:list','Notebook',2);
 
--- 角色菜单：1=超管全量；其余按职责收敛（一级目录 3/4/5/1）
+-- 角色菜单：1=超管全量；其余按职责收敛（五大一级目录 3/4/5/6/1）
 INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES
  -- super_admin
- (1,1),(1,101),(1,1011),(1,1012),(1,1013),(1,102),(1,103),(1,104),(1,105),
- (1,106),(1,1061),(1,1062),(1,1063),(1,107),(1,1071),(1,108),(1,1081),(1,109),
+ (1,1),(1,101),(1,1011),(1,1012),(1,1013),(1,102),(1,103),(1,104),(1,105),(1,107),(1,1071),
+ (1,6),(1,108),(1,1081),(1,106),(1,1061),(1,1062),(1,1063),(1,109),
  (1,3),(1,209),(1,2091),(1,2092),(1,2093),(1,206),(1,2061),(1,2062),(1,2063),(1,2064),
- (1,210),(1,2101),(1,2102),(1,207),(1,2071),(1,2072),(1,2073),(1,2074),(1,2075),(1,2076),
- (1,208),(1,2081),
+ (1,210),(1,2101),(1,2102),(1,208),(1,2081),
  (1,4),(1,201),(1,2011),(1,2012),(1,2013),(1,202),(1,2021),(1,2022),(1,2023),(1,2024),(1,2025),
- (1,203),(1,2031),(1,204),(1,2041),(1,2042),(1,2043),(1,212),(1,2121),(1,2122),(1,2123),(1,205),
- (1,5),(1,211),(1,2111),
+ (1,204),(1,2041),(1,2042),(1,2043),(1,212),(1,2121),(1,2122),(1,2123),
+ (1,5),(1,203),(1,2031),(1,207),(1,2071),(1,2072),(1,2073),(1,2074),(1,2075),(1,2076),(1,211),(1,2111),
  -- model_admin
- (2,3),(2,209),(2,2091),(2,2092),(2,2093),(2,207),(2,2072),(2,2075),
+ (2,3),(2,209),(2,2091),(2,2092),(2,2093),
  (2,4),(2,201),(2,2011),(2,2012),(2,2013),(2,202),(2,2021),(2,2022),(2,2023),(2,2024),(2,2025),
- (2,203),(2,2031),(2,204),(2,2041),(2,2042),(2,2043),(2,205),(2,2064),
- (2,212),(2,2121),(2,2122),(2,2123),
+ (2,204),(2,2041),(2,2042),(2,2043),(2,212),(2,2121),(2,2122),(2,2123),
+ (2,5),(2,203),(2,2031),(2,207),(2,2072),(2,2075),(2,2064),
  -- approver
- (3,3),(3,206),(3,2061),(3,2062),(3,2063),(3,2064),
- (3,207),(3,2071),(3,2072),(3,2075),(3,2076),
- (3,208),(3,2081),(3,209),(3,210),(3,2101),(3,2102),
- (3,5),(3,211),(3,2111),
+ (3,3),(3,206),(3,2061),(3,2062),(3,2063),(3,2064),(3,208),(3,2081),(3,209),(3,210),(3,2101),(3,2102),
+ (3,5),(3,207),(3,2071),(3,2072),(3,2075),(3,2076),(3,211),(3,2111),
  -- ops_admin
- (4,3),(4,206),(4,2061),(4,2064),(4,207),(4,2071),(4,2072),(4,2073),(4,2074),(4,2075),(4,2076),(4,209),(4,2091),(4,2092),(4,2093),
- (4,4),(4,201),(4,2011),(4,2012),(4,2013),(4,203),(4,2031),(4,204),(4,2041),(4,2042),(4,2043),
+ (4,3),(4,206),(4,2061),(4,2064),(4,209),(4,2091),(4,2092),(4,2093),
+ (4,4),(4,201),(4,2011),(4,2012),(4,2013),(4,204),(4,2041),(4,2042),(4,2043),
+ (4,5),(4,203),(4,2031),(4,207),(4,2071),(4,2072),(4,2073),(4,2074),(4,2075),(4,2076),
  -- viewer
- (5,3),(5,207),(5,2075),(5,2076),(5,209),(5,4),(5,203),(5,2031);
+ (5,3),(5,209),(5,5),(5,203),(5,2031),(5,207),(5,2075),(5,2076);
 
 INSERT IGNORE INTO sys_notify_template (id, code, name, type, template, status) VALUES
  (1,'bpm_task_assigned','任务到达','SITE','你有新任务待办理：{processName} / {taskName}',1),

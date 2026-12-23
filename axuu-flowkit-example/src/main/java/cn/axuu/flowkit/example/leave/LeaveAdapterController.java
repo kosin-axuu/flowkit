@@ -24,7 +24,7 @@ import java.util.UUID;
  * 请假假业务线适配器：字段形态对齐 admin FormRender（field/label/type/options）。
  */
 @RestController
-@RequestMapping("/ff-adapter")
+@RequestMapping("/leave/ff-adapter")
 public class LeaveAdapterController {
     private final SampleLeaveMapper leaveMapper;
     private final AdapterAuth auth;
@@ -121,11 +121,11 @@ public class LeaveAdapterController {
         SampleLeave row = find(businessKey, processInstanceId);
         Map<String, Object> values = new LinkedHashMap<>();
         if (row != null) {
-            values.put("leaveType", row.getLeaveType());
+            values.put("leaveType", leaveTypeLabel(row.getLeaveType()));
             values.put("days", row.getDays());
             values.put("reason", row.getReason());
             values.put("applicant", row.getApplicant());
-            values.put("status", row.getStatus());
+            values.put("status", statusLabel(row.getStatus()));
         }
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("fields", taskFields());
@@ -187,9 +187,39 @@ public class LeaveAdapterController {
         return null;
     }
 
+    private static final List<Map<String, String>> LEAVE_TYPE_OPTIONS = List.of(
+            Map.of("label", "年假", "value", "annual"),
+            Map.of("label", "病假", "value", "sick"),
+            Map.of("label", "事假", "value", "personal"),
+            Map.of("label", "调休", "value", "comp"),
+            Map.of("label", "婚假", "value", "marriage"),
+            Map.of("label", "产假/陪产假", "value", "maternity"),
+            Map.of("label", "丧假", "value", "bereavement")
+    );
+
+    private static String leaveTypeLabel(String code) {
+        if (code == null) return "";
+        for (Map<String, String> opt : LEAVE_TYPE_OPTIONS) {
+            if (code.equals(opt.get("value"))) return opt.get("label");
+        }
+        return code;
+    }
+
+    private static String statusLabel(String status) {
+        if (status == null) return "";
+        return switch (status) {
+            case "DRAFT" -> "草稿";
+            case "SUBMITTED" -> "已提交";
+            case "RUNNING", "APPROVING" -> "审批中";
+            case "APPROVED" -> "已通过";
+            case "REJECTED", "REJECTING" -> "已驳回";
+            default -> status;
+        };
+    }
+
     private static List<Map<String, Object>> startFields() {
         List<Map<String, Object>> list = new ArrayList<>();
-        list.add(field("leaveType", "请假类型", "select", List.of("annual", "sick", "personal")));
+        list.add(field("leaveType", "请假类型", "select", LEAVE_TYPE_OPTIONS));
         list.add(field("days", "天数", "number", null));
         list.add(field("reason", "事由", "textarea", null));
         return list;
@@ -205,7 +235,7 @@ public class LeaveAdapterController {
         return list;
     }
 
-    private static Map<String, Object> field(String name, String label, String type, List<String> options) {
+    private static Map<String, Object> field(String name, String label, String type, List<?> options) {
         Map<String, Object> f = new LinkedHashMap<>();
         f.put("field", name);
         f.put("label", label);
@@ -223,10 +253,16 @@ public class LeaveAdapterController {
     private static int intVal(Object o, int def) {
         if (o == null) return def;
         if (o instanceof Number n) return n.intValue();
-        try { return Integer.parseInt(String.valueOf(o)); } catch (Exception e) { return def; }
+        try {
+            return Integer.parseInt(String.valueOf(o));
+        } catch (Exception e) {
+            return def;
+        }
     }
 
-    /** 与 admin 客户端 Jackson 序列化对齐的宽松 JSON（验签）；无 secret 时不参与。 */
+    /**
+     * 与 admin 客户端 Jackson 序列化对齐的宽松 JSON（验签）；无 secret 时不参与。
+     */
     private static String toJsonLoose(Map<String, Object> body) {
         try {
             return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(body == null ? Map.of() : body);

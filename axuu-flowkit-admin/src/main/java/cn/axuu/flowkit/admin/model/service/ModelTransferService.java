@@ -7,15 +7,22 @@ import cn.axuu.flowkit.admin.model.entity.BpmModel;
 import cn.axuu.flowkit.admin.model.mapper.BpmModelMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.w3c.dom.Attr;
+import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -28,6 +35,12 @@ import java.util.zip.ZipOutputStream;
 @Service
 public class ModelTransferService {
     private static final Pattern KEY = Pattern.compile("^[A-Za-z][A-Za-z0-9_-]{1,63}$");
+    /** 双引擎 1:1 等价的标准扩展属性（跨引擎导入指定目标引擎时自动转换命名空间前缀） */
+    private static final Set<String> PORTABLE_ATTRS = Set.of(
+            "assignee", "candidateUsers", "candidateGroups",
+            "candidateStrategy", "candidateParam", "ccStrategy", "ccParam",
+            "formKey", "dueDate", "priority", "initiator"
+    );
 
     private final ModelService modelService;
     private final BpmModelMapper modelMapper;
@@ -49,16 +62,19 @@ public class ModelTransferService {
         if (xml.startsWith("\uFEFF")) xml = xml.substring(1);
         String key;
         String name;
+        Document doc;
+        Element proc;
+        boolean domDirty = false;
         try {
             var dbf = DocumentBuilderFactory.newInstance();
             dbf.setNamespaceAware(true);
             dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            var doc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+            doc = dbf.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
             if (!"definitions".equals(doc.getDocumentElement().getLocalName()))
                 throw new BizException("不是 BPMN 流程文件：根元素不是 definitions");
             NodeList ps = doc.getElementsByTagNameNS("*", "process");
             if (ps.getLength() == 0) throw new BizException("不是 BPMN 流程文件：找不到 process");
-            Element proc = null;
+            proc = null;
             for (int i = 0; i < ps.getLength(); i++) {
                 Element e = (Element) ps.item(i);
                 if ("true".equals(e.getAttribute("isExecutable"))) { proc = e; break; }
@@ -69,11 +85,7 @@ public class ModelTransferService {
             if (!KEY.matcher(key).matches()) throw new BizException("流程标识不合规（字母开头，仅字母数字_-，2-64 位）：" + key);
             if (keyOverride != null && !keyOverride.isBlank() && !key.equals(proc.getAttribute("id"))) {
                 proc.setAttribute("id", key); // 覆写标识：文件重命名后入库
-                var out = new ByteArrayOutputStream();
-                var t = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-                t.setOutputProperty(javax.xml.transform.OutputKeys.ENCODING, "UTF-8");
-                t.transform(new javax.xml.transform.dom.DOMSource(doc), new javax.xml.transform.stream.StreamResult(out));
-                xml = out.toString(StandardCharsets.UTF_8);
+                domDirty = true;
             }
             name = proc.getAttribute("name");
             if (name == null || name.isBlank()) name = filename == null || filename.isBlank() ? key : stripExt(filename);
@@ -83,9 +95,23 @@ public class ModelTransferService {
             throw new BizException("解析失败：文件不是合法 XML/BPMN（" + shortMsg(e) + "）");
         }
 
-        String engine = engineOverride != null && !engineOverride.isBlank() ? engineOverride : detectEngine(xml);
+        String detectedEngine = detectEngine(xml);
+        boolean explicitOverride = engineOverride != null && !engineOverride.isBlank();
+        String engine = explicitOverride ? engineOverride.trim().toLowerCase() : detectedEngine;
         if (!Constants.ENGINE_FLOWABLE.equals(engine) && !Constants.ENGINE_CAMUNDA.equals(engine))
             throw new BizException("engine 只能是 flowable / camunda");
+        if (explicitOverride && !engine.equals(detectedEngine)) {
+            if (convertDialect(doc, proc, engine)) {
+                domDirty = true;
+            }
+        }
+        if (domDirty) {
+            try {
+                xml = serialize(doc);
+            } catch (Exception e) {
+                throw new BizException("BPMN 改写失败：" + shortMsg(e));
+            }
+        }
         if (modelMapper.selectCount(new QueryWrapper<BpmModel>().eq("engine", engine).eq("tenant_id", "").eq("`key`", key)) > 0)
             throw new BizException("同引擎下流程标识已存在：" + engine + "/" + key + "（可在导入时指定新标识）");
 
@@ -128,6 +154,80 @@ public class ModelTransferService {
         } catch (Exception e) {
             throw new BizException("zip 导出失败: " + shortMsg(e));
         }
+    }
+
+    /**
+     * 跨引擎导入时的安全方言转换：仅迁移双引擎 1:1 等价的标准扩展属性（如 assignee / candidateGroups / candidateUsers 等），
+     * 并补齐/清理 Camunda 7.24 的 historyTimeToLive；若包含引擎专属不兼容扩展则保留原样由 BpmnValidator 拦截。
+     */
+    private static boolean convertDialect(Document doc, Element proc, String targetEngine) {
+        boolean toCamunda = Constants.ENGINE_CAMUNDA.equals(targetEngine);
+        String srcNs = toCamunda ? BpmnValidator.FLOWABLE_NS : BpmnValidator.CAMUNDA_NS;
+        String dstNs = toCamunda ? BpmnValidator.CAMUNDA_NS : BpmnValidator.FLOWABLE_NS;
+        String srcPrefix = toCamunda ? "flowable" : "camunda";
+        String dstPrefix = toCamunda ? "camunda" : "flowable";
+
+        boolean changed = false;
+        Element root = doc.getDocumentElement();
+        if (!dstNs.equals(root.getAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, dstPrefix))) {
+            root.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:" + dstPrefix, dstNs);
+            changed = true;
+        }
+
+        NodeList all = doc.getElementsByTagName("*");
+        boolean hasRemainingSrcNs = false;
+        for (int i = 0; i < all.getLength(); i++) {
+            Element el = (Element) all.item(i);
+            if (srcNs.equals(el.getNamespaceURI())) {
+                hasRemainingSrcNs = true;
+            }
+            NamedNodeMap attrs = el.getAttributes();
+            List<Attr> toMove = new ArrayList<>();
+            List<Attr> toRemove = new ArrayList<>();
+            for (int j = 0; j < attrs.getLength(); j++) {
+                Node n = attrs.item(j);
+                if (!(n instanceof Attr a)) continue;
+                if (!srcNs.equals(a.getNamespaceURI())) continue;
+                String local = a.getLocalName();
+                if (PORTABLE_ATTRS.contains(local)) {
+                    toMove.add(a);
+                } else if (!toCamunda && "historyTimeToLive".equals(local)) {
+                    toRemove.add(a);
+                } else {
+                    hasRemainingSrcNs = true;
+                }
+            }
+            for (Attr a : toMove) {
+                String local = a.getLocalName();
+                String val = a.getValue();
+                el.removeAttributeNode(a);
+                el.setAttributeNS(dstNs, dstPrefix + ":" + local, val);
+                changed = true;
+            }
+            for (Attr a : toRemove) {
+                el.removeAttributeNode(a);
+                changed = true;
+            }
+        }
+
+        if (toCamunda && proc != null && proc.getAttributeNS(BpmnValidator.CAMUNDA_NS, "historyTimeToLive").isBlank()) {
+            proc.setAttributeNS(BpmnValidator.CAMUNDA_NS, "camunda:historyTimeToLive", "P365D");
+            changed = true;
+        }
+
+        if (!hasRemainingSrcNs && root.hasAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, srcPrefix)) {
+            root.removeAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, srcPrefix);
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static String serialize(Document doc) throws Exception {
+        var out = new ByteArrayOutputStream();
+        var t = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
+        t.setOutputProperty(javax.xml.transform.OutputKeys.ENCODING, "UTF-8");
+        t.transform(new javax.xml.transform.dom.DOMSource(doc), new javax.xml.transform.stream.StreamResult(out));
+        return out.toString(StandardCharsets.UTF_8);
     }
 
     private static String detectEngine(String xml) {
