@@ -4,4 +4,6 @@ dependencies {
     api libs.camunda.spring.boot.starter
     implementation libs.spring.boot.starter.jdbc
     compileOnly libs.springdoc.openapi
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.5'
+    testImplementation 'org.mockito:mockito-core:5.7.0'
 }

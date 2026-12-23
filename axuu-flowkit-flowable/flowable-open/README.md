@@ -54,6 +54,15 @@ Flowable 7 单引擎开放接入模块：直接调用 Flowable 原生 Java API �
 | `OpenEngineAdapter` | Flowable 原生 Java API 适配层：统一封装 `RepositoryService`、`RuntimeService`、`TaskService`、`HistoryService`、`IdentityService`，屏蔽版本查询、租户部署、流程发起、`createChangeActivityStateBuilder` 退回/撤回、子任务加签、轨迹与变量查询等底层细节。 |
 | `OpenBpmnHelper` | BPMN 2.0 XML 图算法工具：解析 `<userTask>` 与 `<sequenceFlow>`，提供正向可达性校验（防非法跳转）及反向 BFS 计算当前节点可退回的上游审批节点列表。 |
 
+### `org` — 组织目录提供者（SELF_MANAGED / PUBLIC_OA 双路由）
+
+| 类名 | 职责与作用 |
+|---|---|
+| `OrgDirectoryProvider` | 引擎运行期组织目录 SPI：用户/角色/部门/岗位有效性、处理人令牌与候选组校验、部门负责人解析、角色/部门组解析、数据范围与目录列表。 |
+| `LocalDbOrgProvider` | `SELF_MANAGED` 适配器：只读现有 `open_org_*` 表，并把 `dept-<部门编码>` 加入候选组。 |
+| `ExternalOaOrgProvider` | `PUBLIC_OA` 适配器：HTTP 调公司公共人事 OA `/api/oa/**`，短 TTL 缓存 + 可选 HMAC-SHA256；OA 不可达且缓存未命中/过期时立即抛出业务异常（fail-closed）。 |
+| `OpenOrgRouter` | 按 `OpenContext.orgMode`（或流程变量 `_flowkit_org_mode`）路由到本地或外部提供者；`identity.mode=managed` 继续作为总校验开关。 |
+
 ### `store` — 引擎库绑定、多方言建表与持久化
 
 | 类名 | 职责与作用 |
@@ -82,6 +91,11 @@ Flowable 7 单引擎开放接入模块：直接调用 Flowable 原生 Java API �
 | `flowkit.open.identity.validate-on-task` | `FLOWKIT_OPEN_IDENTITY_VALIDATE_ON_TASK` | `true` | `managed` 模式下任务创建时是否二次校验（含每节点审批后动态指定的下一节点处理人及中途停用） |
 | `flowkit.open.identity.invalid-assignee-policy` | `FLOWKIT_OPEN_IDENTITY_INVALID_POLICY` | `REJECT` | 任务到达时处理人无效/已停用的兜底策略：`REJECT`（阻断）/ `LEADER`（转部门负责人）/ `UNASSIGNED`（留空待转办） |
 | `flowkit.open.identity.sync-native-identity` | `FLOWKIT_OPEN_IDENTITY_SYNC_NATIVE` | `true` | 是否将 `open_org_*` 自动单向投影至本引擎原生 `ACT_ID_*` 表 |
+| `flowkit.open.org-directory.base-url` | `FLOWKIT_OA_BASE_URL` | `http://localhost:10085` | `PUBLIC_OA` 模式的公司公共人事 OA 基址；留空或不可达时 fail-closed |
+| `flowkit.open.org-directory.auth-secret` | `FLOWKIT_OA_AUTH_SECRET` | 空 | 与 OA `/api/oa/**` 共享的 HMAC-SHA256 密钥 |
+| `flowkit.open.org-directory.cache-ttl` | `FLOWKIT_OA_CACHE_TTL` | `30s` | 人员/角色/部门/岗位查询缓存 TTL，0 表示不缓存 |
+| `flowkit.open.org-directory.connect-timeout-ms` | `FLOWKIT_OA_CONNECT_TIMEOUT_MS` | `2000` | 调 OA 的连接超时 |
+| `flowkit.open.org-directory.read-timeout-ms` | `FLOWKIT_OA_READ_TIMEOUT_MS` | `3000` | 调 OA 的读取超时 |
 
 > **事件通知回调（替代原 `open_notify_record` 表）**：撤回（`bpm_process_withdraw`）、退回（`bpm_task_return`）、催办（`bpm_task_urge`）、加签（`bpm_task_sign`）与抄送（`bpm_process_cc`）不再写入引擎表，而是在事务提交后异步 POST JSON 到业务实例的 `callbackUrl`（`event="process.notify"`，含 `notifyType`、`receivers`、`title`、`content` 等字段，内置 3 次退避重试）。
 

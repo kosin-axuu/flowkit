@@ -10,9 +10,9 @@ import java.util.Map;
 /**
  * 引擎自治组织/人员/角色/数据权限配置属性（{@code flowkit.open.identity.*}）。
  * <p>
- * 默认 {@code mode=external}，不强制启用内置【用户-组织】模块，业务方可使用自有组织架构并由调用方自行决定节点处理人；
- * 设为 {@code mode=managed} 时启用引擎库内置的 4 大组织模块（部门、人员、角色、数据权限），自动开启处理人校验、
- * 数据权限过滤与引擎原生 {@code ACT_ID_*} 身份投影。
+ * 默认 {@code mode=external}，不强制校验组织，业务方可由调用方自行决定节点处理人；
+ * 设为 {@code mode=managed} 时启用处理人校验、数据权限过滤与组织解析，并按接入申请的 {@code orgMode}
+ * 路由到本地 {@code open_org_*}（SELF_MANAGED）或公共人事 OA（PUBLIC_OA）。
  */
 @Component
 @ConfigurationProperties(prefix = "flowkit.open.identity")
@@ -24,9 +24,7 @@ public class OpenIdentityProperties {
     public static final String POLICY_LEADER = "LEADER";
     public static final String POLICY_UNASSIGNED = "UNASSIGNED";
 
-    /**
-     * 身份模式：{@code external}（外部自管，默认）或 {@code managed}（引擎内置 4 大模块）。
-     */
+    /** 总校验开关：{@code external}（不校验，默认）或 {@code managed}（按 orgMode 路由组织目录并校验）。 */
     private String mode = MODE_EXTERNAL;
 
     /**

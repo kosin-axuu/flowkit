@@ -1,11 +1,12 @@
 # sql/ — 数据库初始化脚本
 
-空库按顺序执行以下两份幂等脚本即可，无需历史增量补丁：
+空库按需执行以下幂等脚本即可，无需历史增量补丁：
 
 | 脚本 | 作用 |
 |---|---|
-| `00_create_schemas.sql` | 创建 4 个数据库：`flowkit_camunda` / `flowkit_flowable` / `flowkit_admin` / `flowkit_example` |
+| `00_create_schemas.sql` | 创建 5 个数据库：`flowkit_camunda` / `flowkit_flowable` / `flowkit_admin` / `flowkit_example` / `flowkit_oa_mock` |
 | `03_biz_admin.sql` | 创建管理平台全量表结构并写入菜单、角色、演示账号与 CUSTOM 表单适配器种子 |
+| `01_oa_mock.sql` | 可选的 MySQL 版公共人事 OA 表结构（默认 H2 文件库不需要执行） |
 
 ```bash
 mysql -uroot -p < sql/00_create_schemas.sql
@@ -20,3 +21,5 @@ mysql -uroot -p < sql/03_biz_admin.sql
 - 业务案例表（请假 / 立项审批 / 粮食轮转）由 `axuu-flowkit-example` 启动时按 `schema.sql` 自动在 `flowkit_example` 库建表并初始化演示仓房数据。
 - 脚本均使用 `IF NOT EXISTS` / `INSERT IGNORE`，可安全重复执行；已有生产库切勿直接覆盖重建。
 - 默认种子账号：`admin / admin123`，演示用户密码为 `flowkit`（首次登录请及时修改）。
+
+- 公共人事 OA 模拟工程 `axuu-flowkit-oa-mock` 默认使用文件型 H2（`axuu-flowkit-oa-mock/data/`），无需建库；切换 MySQL 时执行 `01_oa_mock.sql` 并设置 `OA_DB_URL / OA_DB_DRIVER / OA_DB_USERNAME / OA_DB_PASSWORD`。

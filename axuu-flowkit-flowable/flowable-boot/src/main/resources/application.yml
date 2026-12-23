@@ -49,6 +49,15 @@ flowkit:
       invalid-assignee-policy: ${FLOWKIT_OPEN_IDENTITY_INVALID_POLICY:REJECT}
       # 是否自动将 open_org_user / open_org_role 投影至引擎原生 ACT_ID_* 表
       sync-native-identity: ${FLOWKIT_OPEN_IDENTITY_SYNC_NATIVE:true}
+    org-directory:
+      # PUBLIC_OA 模式调用的公司公共人事 OA 基址；留空或不可达时按 fail-closed 阻断组织校验
+      base-url: ${FLOWKIT_OA_BASE_URL:http://localhost:10085}
+      # 与公共 OA /api/oa/** 共享的 HMAC-SHA256 密钥；留空表示 OA 未启用鉴权
+      auth-secret: ${FLOWKIT_OA_AUTH_SECRET:}
+      # 人员/角色/部门快照短 TTL 缓存（0 表示不缓存）
+      cache-ttl: ${FLOWKIT_OA_CACHE_TTL:30s}
+      connect-timeout-ms: ${FLOWKIT_OA_CONNECT_TIMEOUT_MS:2000}
+      read-timeout-ms: ${FLOWKIT_OA_READ_TIMEOUT_MS:3000}
   bridge:
     admin-base-url: ${FF_ADMIN_URL:http://localhost:10083}
     hook-secret: ${HOOK_SECRET:axvxaSksJcwzNljxD3rMNjbaMWEuxEoRUiHHCDJn0ao=}

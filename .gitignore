@@ -21,3 +21,6 @@ design-md/
 node_modules/
 docs/PLAN-admin-ui.md
 docs/ROADMAP-*.md
+
+# OA mock 默认 H2 本地数据目录
+axuu-flowkit-oa-mock/data/

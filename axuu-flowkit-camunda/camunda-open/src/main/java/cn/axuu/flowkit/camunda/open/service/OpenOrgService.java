@@ -96,6 +96,12 @@ public class OpenOrgService {
         return r != null && intVal(r.get("status"), 0) == 1;
     }
 
+    public boolean isDeptActive(String tenantId, String deptCode) {
+        if (deptCode == null || deptCode.isBlank()) return false;
+        Map<String, Object> d = store.findDept(tenantId, deptCode.trim());
+        return d != null && intVal(d.get("status"), 0) == 1;
+    }
+
     /** 校验单个处理人令牌：支持 {@code user}、{@code role:code} / {@code group:code}。 */
     public boolean isTokenActive(String tenantId, String token) {
         if (token == null || token.isBlank()) return false;

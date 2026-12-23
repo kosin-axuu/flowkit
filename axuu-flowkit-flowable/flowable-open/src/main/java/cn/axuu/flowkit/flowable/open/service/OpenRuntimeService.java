@@ -3,7 +3,10 @@ package cn.axuu.flowkit.flowable.open.service;
 import cn.axuu.flowkit.flowable.open.dto.OpenRequests;
 import cn.axuu.flowkit.flowable.open.engine.OpenBpmnHelper;
 import cn.axuu.flowkit.flowable.open.engine.OpenEngineAdapter;
+import cn.axuu.flowkit.flowable.open.org.OpenOrgRouter;
+import cn.axuu.flowkit.flowable.open.org.OrgDirectoryProvider;
 import cn.axuu.flowkit.flowable.open.security.OpenContext;
+import cn.axuu.flowkit.flowable.open.security.OpenOrgMode;
 import cn.axuu.flowkit.flowable.open.store.OpenStore;
 
 import cn.axuu.flowkit.flowable.open.engine.OpenTaskAssignConfig;
@@ -42,7 +45,7 @@ public class OpenRuntimeService {
 
     private final OpenStore store;
     private final OpenEngineAdapter engine;
-    private final OpenOrgService orgService;
+    private final OpenOrgRouter orgRouter;
     private final ObjectMapper json;
     private final RestClient http;
     private final ExecutorService notifyExecutor;
@@ -51,10 +54,10 @@ public class OpenRuntimeService {
     @Value("${flowkit.open.tenant-fallback-public:false}")
     private boolean tenantFallbackPublic;
 
-    public OpenRuntimeService(OpenStore store, OpenEngineAdapter engine, OpenOrgService orgService, ObjectMapper json) {
+    public OpenRuntimeService(OpenStore store, OpenEngineAdapter engine, OpenOrgRouter orgRouter, ObjectMapper json) {
         this.store = store;
         this.engine = engine;
-        this.orgService = orgService;
+        this.orgRouter = orgRouter;
         this.json = json;
         this.http = OpenAccessService.buildHttp();
         this.notifyExecutor = Executors.newFixedThreadPool(2, r -> {
@@ -116,15 +119,16 @@ public class OpenRuntimeService {
         }
 
         String startDeptCode = null;
-        if (useEngineOrg(ctx)) {
-            orgService.assertUserValidIfManaged(ctx.tenantId, ctx.operator, "发起流程");
-            startDeptCode = orgService.resolveUserDept(ctx.tenantId, ctx.operator);
+        if (useOrgDirectory(ctx)) {
+            OrgDirectoryProvider directory = orgRouter.resolve(ctx);
+            directory.assertUserValid(ctx.tenantId, ctx.operator, "发起流程");
+            startDeptCode = directory.resolveUserDept(ctx.tenantId, ctx.operator);
             if (startDeptCode != null) vars.put("_flowkit_start_dept", startDeptCode);
-            String deptLeader = orgService.resolveActiveDeptLeader(ctx.tenantId, ctx.operator);
+            String deptLeader = directory.resolveActiveDeptLeader(ctx.tenantId, ctx.operator);
             if (deptLeader != null) vars.put("_flowkit_start_dept_leader", deptLeader);
-            if (orgService.shouldValidateOnStart()) {
-                orgService.assertNodeAssigneesValidIfManaged(ctx.tenantId, nodeAssignees, "启动预校验 nodeAssignees");
-                validateBpmnAssigneeVarsOnStart(ctx.tenantId, def.id(), vars);
+            if (orgRouter.shouldValidateOnStart()) {
+                directory.assertNodeAssigneesValid(ctx.tenantId, nodeAssignees, "启动预校验 nodeAssignees");
+                validateBpmnAssigneeVarsOnStart(ctx.tenantId, def.id(), vars, ctx.orgMode);
             }
         } else if (vars.get("_flowkit_start_dept") != null) {
             startDeptCode = str(vars.get("_flowkit_start_dept"));
@@ -268,9 +272,10 @@ public class OpenRuntimeService {
         if (!engine.isInstanceRunning(pid)) throw new BizException("实例已办结，不能修改变量");
         Map<String, Object> vars = mapArg(body != null && body.containsKey("variables") ? body.get("variables") : body);
         if (vars.isEmpty()) throw new BizException("没有要修改的变量");
-        if (useEngineOrg(OpenContext.get())
+        OpenContext vctx = OpenContext.get();
+        if (useOrgDirectory(vctx)
                 && vars.get(OpenTaskAssignConfig.VAR_NODE_ASSIGNEES) instanceof Map<?, ?> na) {
-            orgService.assertNodeAssigneesValidIfManaged(OpenContext.get().tenantId, mapArg(na), "修改变量 nodeAssignees");
+            orgRouter.resolve(vctx).assertNodeAssigneesValid(vctx.tenantId, mapArg(na), "修改变量 nodeAssignees");
         }
         engine.setVariables(pid, vars);
         return cleanVars(engine.runtimeVariables(pid));
@@ -315,8 +320,9 @@ public class OpenRuntimeService {
 
     public List<Map<String, Object>> todo(String businessKey) {
         OpenContext ctx = OpenContext.get();
-        List<String> groups = useEngineOrg(ctx)
-                ? orgService.resolveUserGroups(ctx.tenantId, ctx.operator)
+        OrgDirectoryProvider directory = useOrgDirectory(ctx) ? orgRouter.resolve(ctx) : null;
+        List<String> groups = directory != null
+                ? directory.resolveUserGroups(ctx.tenantId, ctx.operator)
                 : engine.userGroups(ctx.operator);
         Set<String> hiddenParents = store.pendingSignParentIds();
         Map<String, Map<String, Object>> bizCache = new HashMap<>();
@@ -380,10 +386,11 @@ public class OpenRuntimeService {
         List<String> nextAssignees = body == null ? List.of() : toStringList(body.get("nextAssignees"));
         List<String> ccUsers = (body != null && body.get("ccUsers") instanceof List<?> ccList) ? toStringList(ccList) : List.of();
 
-        if (useEngineOrg(ctx)) {
-            orgService.assertNodeAssigneesValidIfManaged(ctx.tenantId, nextNodeAssignees, "审批动态指定下一节点处理人");
-            orgService.assertTokensValidIfManaged(ctx.tenantId, nextAssignees, "审批动态指定下一节点处理人");
-            orgService.assertTokensValidIfManaged(ctx.tenantId, ccUsers, "办理抄送");
+        if (useOrgDirectory(ctx)) {
+            OrgDirectoryProvider directory = orgRouter.resolve(ctx);
+            directory.assertNodeAssigneesValid(ctx.tenantId, nextNodeAssignees, "审批动态指定下一节点处理人");
+            directory.assertTokensValid(ctx.tenantId, nextAssignees, "审批动态指定下一节点处理人");
+            directory.assertTokensValid(ctx.tenantId, ccUsers, "办理抄送");
         }
         if (!nextNodeAssignees.isEmpty() && ref.pid != null) {
             Map<String, Object> runtimeVars = engine.runtimeVariables(ref.pid);
@@ -451,7 +458,8 @@ public class OpenRuntimeService {
         assertOwnedTask(taskId);
         String to = str(body == null ? null : body.get("to"));
         if (to == null) throw new BizException("目标用户 to 必填");
-        if (useEngineOrg(OpenContext.get())) orgService.assertUserValidIfManaged(OpenContext.get().tenantId, to, "任务转办");
+        OpenContext tctx = OpenContext.get();
+        if (useOrgDirectory(tctx)) orgRouter.resolve(tctx).assertUserValid(tctx.tenantId, to, "任务转办");
         engine.setAssignee(taskId, to);
     }
 
@@ -459,7 +467,8 @@ public class OpenRuntimeService {
         assertOwnedTask(taskId);
         String to = str(body == null ? null : body.get("to"));
         if (to == null) throw new BizException("目标用户 to 必填");
-        if (useEngineOrg(OpenContext.get())) orgService.assertUserValidIfManaged(OpenContext.get().tenantId, to, "任务委派");
+        OpenContext dctx = OpenContext.get();
+        if (useOrgDirectory(dctx)) orgRouter.resolve(dctx).assertUserValid(dctx.tenantId, to, "任务委派");
         engine.delegate(taskId, to);
     }
 
@@ -498,7 +507,8 @@ public class OpenRuntimeService {
         }
         List<String> users = toStringList(body == null ? null : body.get("users"));
         if (users.isEmpty()) throw new BizException("加签用户 users 不能为空");
-        if (useEngineOrg(OpenContext.get())) orgService.assertTokensValidIfManaged(OpenContext.get().tenantId, users, "任务加签");
+        OpenContext sctx = OpenContext.get();
+        if (useOrgDirectory(sctx)) orgRouter.resolve(sctx).assertTokensValid(sctx.tenantId, users, "任务加签");
         String reason = str(body.get("reason"));
         String pname = str(ref.task.get("name"));
         if (pname == null) pname = taskId;
@@ -538,7 +548,8 @@ public class OpenRuntimeService {
         Map<String, Object> biz = assertOwnedInstance(pid);
         List<String> users = toStringList(body == null ? null : body.get("users"));
         if (users.isEmpty()) throw new BizException("抄送用户 users 不能为空");
-        if (useEngineOrg(OpenContext.get())) orgService.assertTokensValidIfManaged(OpenContext.get().tenantId, users, "流程抄送");
+        OpenContext cctx = OpenContext.get();
+        if (useOrgDirectory(cctx)) orgRouter.resolve(cctx).assertTokensValid(cctx.tenantId, users, "流程抄送");
         return doCc(biz, users, str(body.get("reason")));
     }
 
@@ -755,7 +766,7 @@ public class OpenRuntimeService {
         return biz;
     }
 
-    private void validateBpmnAssigneeVarsOnStart(String tenantId, String defId, Map<String, Object> vars) {
+    private void validateBpmnAssigneeVarsOnStart(String tenantId, String defId, Map<String, Object> vars, OpenOrgMode orgMode) {
         Set<String> varNames = OpenBpmnHelper.extractAssigneeVarNames(engine.modelXml(defId));
         if (varNames.isEmpty()) return;
         List<String> toCheck = new ArrayList<>();
@@ -764,21 +775,22 @@ public class OpenRuntimeService {
                 toCheck.addAll(OpenOrgService.extractTokens(vars.get(vn)));
             }
         }
-        orgService.assertTokensValidIfManaged(tenantId, toCheck, "启动预校验 BPMN 处理人变量");
+        orgRouter.resolve(tenantId, orgMode).assertTokensValid(tenantId, toCheck, "启动预校验 BPMN 处理人变量");
     }
 
-    /** 仅当引擎开启 managed 且当前接入应用选择了「自维护组织（orgMode=SELF_MANAGED）」时，才启用引擎内建 open_org_* 校验与数据权限。 */
-    private boolean useEngineOrg(OpenContext ctx) {
-        return ctx != null && ctx.isSelfManagedOrg() && orgService != null && orgService.isManaged();
+    /** identity.mode=managed 时，按 orgMode 路由到本地自有组织或公司公共人事 OA。 */
+    private boolean useOrgDirectory(OpenContext ctx) {
+        return ctx != null && orgRouter.isManaged();
     }
 
     private boolean isVisibleByDataScope(Map<String, Object> biz, OpenContext ctx) {
-        if (!useEngineOrg(ctx)) return true;
-        OpenOrgService.DataScope scope = orgService.resolveDataScope(ctx.tenantId, ctx.operator);
+        if (!useOrgDirectory(ctx)) return true;
+        OrgDirectoryProvider directory = orgRouter.resolve(ctx);
+        OrgDirectoryProvider.DataScope scope = directory.resolveDataScope(ctx.tenantId, ctx.operator);
         if (scope.allows(str(biz.get("startUser")), str(biz.get("startDeptCode")))) return true;
         String pid = str(biz.get("processInstanceId"));
         if (store.isCcRecipient(pid, ctx.operator)) return true;
-        List<String> groups = orgService.resolveUserGroups(ctx.tenantId, ctx.operator);
+        List<String> groups = directory.resolveUserGroups(ctx.tenantId, ctx.operator);
         return engine.isUserParticipant(pid, ctx.operator, groups);
     }
 

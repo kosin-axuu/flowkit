@@ -1,6 +1,7 @@
 package cn.axuu.flowkit.camunda.open.service;
 
 import cn.axuu.flowkit.camunda.open.engine.OpenEngineAdapter;
+import cn.axuu.flowkit.camunda.open.org.OpenOrgRouter;
 import cn.axuu.flowkit.camunda.open.security.OpenOrgMode;
 import cn.axuu.flowkit.camunda.open.security.OpenScopes;
 import cn.axuu.flowkit.camunda.open.store.OpenStore;
@@ -37,6 +38,7 @@ public class OpenAccessService {
 
     private final OpenStore store;
     private final OpenEngineAdapter engine;
+    private final OpenOrgRouter orgRouter;
     private final ObjectMapper json;
     private final RestClient http;
     private OpenAccessService self;
@@ -51,9 +53,10 @@ public class OpenAccessService {
     private volatile String accessProcessSource;
     private volatile LocalDateTime accessProcessUpdatedAt;
 
-    public OpenAccessService(OpenStore store, OpenEngineAdapter engine, ObjectMapper json) {
+    public OpenAccessService(OpenStore store, OpenEngineAdapter engine, OpenOrgRouter orgRouter, ObjectMapper json) {
         this.store = store;
         this.engine = engine;
+        this.orgRouter = orgRouter;
         this.json = json;
         this.http = buildHttp();
     }
@@ -101,7 +104,7 @@ public class OpenAccessService {
             throw new BizException("callbackUrl 只能是 http 或 https");
         }
         if (!OpenScopes.ENVS.contains(env)) throw new BizException("env 只能是 dev/test/prod");
-        if (strictIdentity && !engine.userExists(owner)) throw new BizException("负责人不存在: " + owner);
+        if (strictIdentity) validateApplicationOwner(owner, tenantId, orgMode);
         if (store.countPendingApply(systemCode, env) > 0) {
             throw new BizException("该系统在此环境已有审批中的申请");
         }
@@ -219,8 +222,29 @@ public class OpenAccessService {
             throw new BizException("该授权码不包含动作 " + action);
         }
         if (operator == null || operator.isBlank()) throw new BizException("缺少操作人");
-        if (strictIdentity && !engine.userExists(operator.trim())) throw new BizException("操作人不存在: " + operator);
+        if (strictIdentity) {
+            String tenantId = str(g.get("tenantId"));
+            OpenOrgMode orgMode = OpenOrgMode.fromStored(g.get("orgMode"));
+            validateIdentity(operator.trim(), tenantId, orgMode, "开放调用操作人校验");
+        }
         return g;
+    }
+
+    /** 申请提交时 SELF_MANAGED 组织尚未同步，负责人仍按引擎既有账号校验；PUBLIC_OA 则直接查公共 OA。 */
+    private void validateApplicationOwner(String owner, String tenantId, OpenOrgMode orgMode) {
+        if (orgMode.isPublicOa() && orgRouter.isManaged()) {
+            orgRouter.resolve(tenantId, orgMode).assertUserValid(tenantId, owner, "接入申请负责人校验");
+        } else if (!engine.userExists(owner)) {
+            throw new BizException("负责人不存在: " + owner);
+        }
+    }
+
+    private void validateIdentity(String username, String tenantId, OpenOrgMode orgMode, String scene) {
+        if (orgRouter.isManaged()) {
+            orgRouter.resolve(tenantId, orgMode).assertUserValid(tenantId, username, scene);
+        } else if (!engine.userExists(username)) {
+            throw new BizException(scene + "：用户不存在 [" + username + "]");
+        }
     }
 
     public void settlePending() {

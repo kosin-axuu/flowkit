@@ -3,7 +3,8 @@ package cn.axuu.flowkit.flowable.open.engine;
 import cn.axuu.flowkit.flowable.common.BizException;
 import cn.axuu.flowkit.flowable.open.config.OpenIdentityProperties;
 import cn.axuu.flowkit.flowable.open.security.OpenOrgMode;
-import cn.axuu.flowkit.flowable.open.service.OpenOrgService;
+import cn.axuu.flowkit.flowable.open.org.OpenOrgRouter;
+import cn.axuu.flowkit.flowable.open.org.OrgDirectoryProvider;
 import org.flowable.common.engine.api.delegate.event.FlowableEngineEventType;
 import org.flowable.common.engine.api.delegate.event.FlowableEntityEvent;
 import org.flowable.common.engine.api.delegate.event.FlowableEvent;
@@ -40,10 +41,10 @@ public class OpenTaskAssignConfig implements EngineConfigurationConfigurer<Sprin
     public static final String VAR_NEXT_ASSIGNEES = "_flowkit_next_assignees";
     public static final String VAR_OVERRIDE_KEYS = "_flowkit_override_keys";
 
-    private final ObjectProvider<OpenOrgService> orgServiceProvider;
+    private final ObjectProvider<OpenOrgRouter> orgRouterProvider;
 
-    public OpenTaskAssignConfig(ObjectProvider<OpenOrgService> orgServiceProvider) {
-        this.orgServiceProvider = orgServiceProvider;
+    public OpenTaskAssignConfig(ObjectProvider<OpenOrgRouter> orgRouterProvider) {
+        this.orgRouterProvider = orgRouterProvider;
     }
 
     @Override
@@ -74,7 +75,7 @@ public class OpenTaskAssignConfig implements EngineConfigurationConfigurer<Sprin
 
         // 1. 优先应用上一节点办理时动态指定的即时下一节点处理人（_flowkit_next_assignees）
         Object nextRaw = task.getVariable(VAR_NEXT_ASSIGNEES);
-        List<String> nextTokens = OpenOrgService.extractTokens(nextRaw);
+        List<String> nextTokens = OrgDirectoryProvider.extractTokens(nextRaw);
         if (!nextTokens.isEmpty()) {
             task.removeVariable(VAR_NEXT_ASSIGNEES);
             clearExistingAssignees(task);
@@ -87,7 +88,7 @@ public class OpenTaskAssignConfig implements EngineConfigurationConfigurer<Sprin
                 boolean empty = (task.getAssignee() == null || task.getAssignee().isBlank())
                         && (task.getCandidates() == null || task.getCandidates().isEmpty());
                 if (forceOverride || empty) {
-                    List<String> tokens = OpenOrgService.extractTokens(nodeMap.get(taskKey));
+                    List<String> tokens = OrgDirectoryProvider.extractTokens(nodeMap.get(taskKey));
                     if (!tokens.isEmpty()) {
                         if (forceOverride) clearExistingAssignees(task);
                         applyTokens(task, tokens);
@@ -96,53 +97,54 @@ public class OpenTaskAssignConfig implements EngineConfigurationConfigurer<Sprin
             }
         }
 
-        // 3. 仅对「自维护组织（_flowkit_org_mode=SELF_MANAGED）」且开启 managed 校验的实例执行引擎内建组织表二次校验与兜底；
-        //    使用公司外部公共人事 OA（orgMode=PUBLIC_OA）的实例由外部 OA / 调用方决策处理人，引擎不拿 open_org_* 拦截。
-        OpenOrgService orgService = orgServiceProvider.getIfAvailable();
-        if (orgService == null || !orgService.shouldValidateOnTask()) return;
+        // 3. identity.mode=managed 时，按实例的 _flowkit_org_mode 路由到本地自有组织或公司公共人事 OA；
+        //    PUBLIC_OA 同样需要二次校验与停用兜底，避免绕过公共 OA 的在职/组织状态。
+        OpenOrgRouter router = orgRouterProvider.getIfAvailable();
+        if (router == null || !router.shouldValidateOnTask()) return;
         if (task.getVariable("_flowkit_system") == null) return;
-        if (!OpenOrgMode.fromStored(task.getVariable("_flowkit_org_mode")).isSelfManaged()) return;
 
         String tenantId = task.getTenantId();
         if (tenantId == null || tenantId.isBlank()) {
             Object tv = task.getVariable("_flowkit_tenant");
             tenantId = tv == null ? "" : String.valueOf(tv);
         }
-        String policy = orgService.properties().getInvalidAssigneePolicy();
+        OpenOrgMode mode = OpenOrgMode.fromStored(task.getVariable("_flowkit_org_mode"));
+        OrgDirectoryProvider directory = router.resolve(tenantId, mode);
+        String policy = router.invalidAssigneePolicy();
 
         String assignee = task.getAssignee();
-        if (assignee != null && !assignee.isBlank() && !orgService.isUserActive(tenantId, assignee)) {
-            handleInvalidAssignee(task, orgService, tenantId, taskKey, assignee, policy);
+        if (assignee != null && !assignee.isBlank() && !directory.isUserActive(tenantId, assignee)) {
+            handleInvalidAssignee(task, directory, tenantId, taskKey, assignee, policy);
         }
 
         Set<IdentityLink> candidates = task.getCandidates();
         if (candidates != null && !candidates.isEmpty()) {
             for (IdentityLink link : new ArrayList<>(candidates)) {
-                if (link.getUserId() != null && !orgService.isUserActive(tenantId, link.getUserId())) {
+                if (link.getUserId() != null && !directory.isUserActive(tenantId, link.getUserId())) {
                     if (OpenIdentityProperties.POLICY_REJECT.equals(policy)) {
                         throw new BizException("节点[" + taskKey + "]候选人无效或已停用: " + link.getUserId());
                     }
                     task.deleteCandidateUser(link.getUserId());
                     log.warn("节点[{}]已自动剔除无效/停用候选人: {}", taskKey, link.getUserId());
                 }
-                if (link.getGroupId() != null && !orgService.isRoleActive(tenantId, link.getGroupId())) {
+                if (link.getGroupId() != null && !directory.isCandidateGroupActive(tenantId, link.getGroupId())) {
                     if (OpenIdentityProperties.POLICY_REJECT.equals(policy)) {
-                        throw new BizException("节点[" + taskKey + "]候选角色无效或已停用: " + link.getGroupId());
+                        throw new BizException("节点[" + taskKey + "]候选组无效或已停用: " + link.getGroupId());
                     }
                     task.deleteCandidateGroup(link.getGroupId());
-                    log.warn("节点[{}]已自动剔除无效/停用候选角色: {}", taskKey, link.getGroupId());
+                    log.warn("节点[{}]已自动剔除无效/停用候选组: {}", taskKey, link.getGroupId());
                 }
             }
         }
     }
 
-    private void handleInvalidAssignee(TaskEntity task, OpenOrgService orgService,
+    private void handleInvalidAssignee(TaskEntity task, OrgDirectoryProvider directory,
                                        String tenantId, String taskKey, String assignee, String policy) {
         if (OpenIdentityProperties.POLICY_REJECT.equals(policy)) {
             throw new BizException("节点[" + taskKey + "]处理人无效或已停用: " + assignee);
         }
         if (OpenIdentityProperties.POLICY_LEADER.equals(policy)) {
-            String leader = orgService.resolveActiveDeptLeader(tenantId, assignee);
+            String leader = directory.resolveActiveDeptLeader(tenantId, assignee);
             if (leader != null) {
                 task.setAssignee(leader);
                 log.warn("节点[{}]原处理人[{}]已停用，按 LEADER 策略转交部门负责人[{}]", taskKey, assignee, leader);
@@ -184,19 +186,28 @@ public class OpenTaskAssignConfig implements EngineConfigurationConfigurer<Sprin
     private static void applyTokens(TaskEntity task, List<String> tokens) {
         if (tokens.size() == 1) {
             String t = tokens.get(0);
-            if (t.startsWith("role:") || t.startsWith("group:")) {
-                task.addCandidateGroup(t.substring(t.indexOf(':') + 1).trim());
-            } else {
-                task.setAssignee(t);
-            }
+            if (!applyGroupToken(task, t)) task.setAssignee(t);
             return;
         }
         for (String t : tokens) {
-            if (t.startsWith("role:") || t.startsWith("group:")) {
-                task.addCandidateGroup(t.substring(t.indexOf(':') + 1).trim());
-            } else {
-                task.addCandidateUser(t);
-            }
+            if (!applyGroupToken(task, t)) task.addCandidateUser(t);
         }
+    }
+
+    private static boolean applyGroupToken(TaskEntity task, String token) {
+        String t = token == null ? "" : token.trim();
+        if (t.startsWith("role:") || t.startsWith("group:")) {
+            task.addCandidateGroup(t.substring(t.indexOf(':') + 1).trim());
+            return true;
+        }
+        if (t.startsWith("dept:")) {
+            task.addCandidateGroup("dept-" + t.substring(5).trim());
+            return true;
+        }
+        if (t.startsWith("post:")) {
+            task.addCandidateGroup("post-" + t.substring(5).trim());
+            return true;
+        }
+        return false;
     }
 }
