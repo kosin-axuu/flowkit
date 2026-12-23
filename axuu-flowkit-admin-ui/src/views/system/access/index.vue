@@ -113,7 +113,7 @@ import TenantView from '@/views/system/tenant/index.vue'
 
 const auth = useAuthStore()
 const tab = ref('access')
-const engine = ref('flowable')
+const engine = ref('camunda')
 const binding = reactive<any>({processKey: '', remark: ''})
 const saving = ref(false)
 const rows = ref<any[]>([])

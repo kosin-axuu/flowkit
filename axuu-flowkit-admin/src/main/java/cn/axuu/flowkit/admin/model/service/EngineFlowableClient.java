@@ -242,6 +242,23 @@ public class EngineFlowableClient implements EngineGateway {
         return get("/runtime/process-instances?start=0&size=" + window);
     }
 
+    @Override
+    public JsonNode historicInstances(int window, String status) {
+        String filter = "running".equalsIgnoreCase(status) ? "&finished=false"
+                : ("finished".equalsIgnoreCase(status) ? "&finished=true" : "");
+        return get("/history/historic-process-instances?sort=startTime&order=desc&start=0&size=" + window + filter);
+    }
+
+    @Override
+    public JsonNode historicInstance(String processInstanceId) {
+        try {
+            return get("/history/historic-process-instances/" + processInstanceId);
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404) return null;
+            throw e;
+        }
+    }
+
     /** 7.1 实证：无 /count 端点 → 取列表信封 total（size=1 只为拿信封）。 */
     @Override
     public int countRunningInstances() {

@@ -3,7 +3,6 @@ package cn.axuu.flowkit.admin.config;
 import cn.axuu.flowkit.admin.security.JwtAuthFilter;
 import cn.axuu.flowkit.admin.security.LocalUserDirectorySpi;
 import cn.axuu.flowkit.admin.security.UserDirectorySpi;
-import cn.axuu.flowkit.admin.system.mapper.SysUserMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,8 +31,8 @@ public class SecurityConfig {
 
     @Bean
     @ConditionalOnMissingBean(UserDirectorySpi.class)
-    public UserDirectorySpi defaultUserDirectorySpi(SysUserMapper userMapper) {
-        return new LocalUserDirectorySpi(userMapper);
+    public UserDirectorySpi defaultUserDirectorySpi(AdminProperties props) {
+        return new LocalUserDirectorySpi(props);
     }
 
     @Bean
@@ -44,7 +43,7 @@ public class SecurityConfig {
                 .httpBasic(b -> b.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/api/admin/auth/login", "/api/admin/auth/public-key", "/api/admin/auth/sso/config", "/api/admin/ping", "/error", "/api/admin/hooks/**",
+                        .requestMatchers("/api/admin/auth/login", "/api/admin/auth/public-key", "/api/admin/auth/sso/config", "/api/admin/auth/sso/login", "/api/admin/ping", "/error", "/api/admin/hooks/**",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/api/admin/**").authenticated()
                         .anyRequest().permitAll()) // M21 一体化：静态资源与 SPA 深链放行（业务全在 /api/admin，鉴权不受影响）

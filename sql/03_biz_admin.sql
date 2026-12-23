@@ -6,7 +6,7 @@
 CREATE DATABASE IF NOT EXISTS flowkit_admin DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 USE flowkit_admin;
 
--- ============ M1 组织主数据（ADR-0012） ============
+-- ============ M1 平台租户与 RBAC 权限（无本地员工/部门/岗位主数据表，用户信息由外部 SSO / UserDirectorySpi 提供） ============
 
 CREATE TABLE IF NOT EXISTS sys_tenant (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -17,54 +17,6 @@ CREATE TABLE IF NOT EXISTS sys_tenant (
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uk_code (code)
-);
-
-CREATE TABLE IF NOT EXISTS sys_dept (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  parent_id BIGINT NOT NULL DEFAULT 0 COMMENT '0=根',
-  name VARCHAR(64) NOT NULL,
-  leader_user_id BIGINT COMMENT '部门负责人账号 id',
-  sort INT NOT NULL DEFAULT 0,
-  status TINYINT NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
-  tenant_id VARCHAR(32) NOT NULL DEFAULT '' COMMENT '空=平台共用部门',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  deleted TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除'
-);
-
-CREATE TABLE IF NOT EXISTS sys_post (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  code VARCHAR(64) NOT NULL,
-  name VARCHAR(64) NOT NULL,
-  sort INT NOT NULL DEFAULT 0,
-  status TINYINT NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  deleted TINYINT NOT NULL DEFAULT 0,
-  UNIQUE KEY uk_code (code)
-);
-
-CREATE TABLE IF NOT EXISTS sys_user (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  username VARCHAR(64) NOT NULL COMMENT '账号 ID：引擎 assignee/candidate 用 principal',
-  nickname VARCHAR(64) NOT NULL,
-  password VARCHAR(100) NOT NULL COMMENT 'DelegatingPasswordEncoder；种子 {noop}，新建用 bcrypt',
-  email VARCHAR(128),
-  mobile VARCHAR(32),
-  dept_id BIGINT,
-  status TINYINT NOT NULL DEFAULT 1 COMMENT '1启用 0停用；停用账号由派单策略过滤',
-  tenant_id VARCHAR(32) NOT NULL DEFAULT '' COMMENT '空=平台账号',
-  remark VARCHAR(255),
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  deleted TINYINT NOT NULL DEFAULT 0,
-  UNIQUE KEY uk_username (username)
-);
-
-CREATE TABLE IF NOT EXISTS sys_user_post (
-  user_id BIGINT NOT NULL,
-  post_id BIGINT NOT NULL,
-  PRIMARY KEY (user_id, post_id)
 );
 
 CREATE TABLE IF NOT EXISTS sys_role (
@@ -315,7 +267,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_template (
 
 CREATE TABLE IF NOT EXISTS sys_notify_message (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  user_id BIGINT NOT NULL,
+  username VARCHAR(64) NOT NULL COMMENT '收件人全局统一账号',
   template_code VARCHAR(64),
   type VARCHAR(16) NOT NULL DEFAULT 'SITE',
   title VARCHAR(255) NOT NULL,
@@ -324,7 +276,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_message (
   read_flag TINYINT NOT NULL DEFAULT 0,
   read_time DATETIME,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  KEY idx_user_read (user_id, read_flag)
+  KEY idx_notify_username (username, read_flag, id)
 );
 
 CREATE TABLE IF NOT EXISTS sys_oper_log (
@@ -349,34 +301,6 @@ CREATE TABLE IF NOT EXISTS sys_oper_log (
 INSERT IGNORE INTO sys_tenant (id, code, name, domain, status) VALUES
  (1,'SUB-A','分子公司A','camunda',1),(2,'SUB-B','分子公司B','camunda',1),(3,'SUB-C','分子公司C','camunda',1),
  (4,'WH-N01','华北直属库','flowable',1),(5,'WH-E02','华东直属库','flowable',1),(6,'WH-S03','华南直属库','flowable',1);
-
-INSERT IGNORE INTO sys_dept (id, parent_id, name, leader_user_id, sort, status) VALUES
- (1, 0, '集团总部', 5, 1, 1),
- (2, 1, '研发部',     2, 2, 1),
- (3, 1, '数字化中心', 4, 3, 1),
- (4, 1, '经理层',     5, 4, 1),
- (5, 1, '财务部',     9, 5, 1),
- (6, 1, '储备粮库',  10, 6, 1);
-
-INSERT IGNORE INTO sys_post (id, code, name, sort, status) VALUES
- (1,'engineer','职员',1,1),(2,'dept_head','部门负责人',2,1),(3,'vp','集团高管',3,1),
- (4,'accountant','财务会计',4,1),(5,'keeper','仓管员',5,1),(6,'registrar','登记员',6,1);
-
-INSERT IGNORE INTO sys_user (id, username, nickname, password, email, dept_id, status, remark) VALUES
- (1,'admin','平台管理员','{noop}admin123','admin@flowkit.local',1,1,'平台账号，首次登录后请改密'),
- (2,'zhang','张工','{noop}flowkit','zhang@flowkit.local',2,1,'研发部负责人；立项/粮食两域演示账号'),
- (3,'li','李工','{noop}flowkit','li@flowkit.local',2,1,''),
- (4,'wang','王工','{noop}flowkit','wang@flowkit.local',3,1,'数字化中心负责人'),
- (5,'boss','赵经理','{noop}flowkit','boss@flowkit.local',4,1,'经理层负责人'),
- (6,'vp1','钱副总','{noop}flowkit','vp1@flowkit.local',4,1,''),
- (7,'vp2','孙副总','{noop}flowkit','vp2@flowkit.local',4,1,''),
- (8,'vp3','周副总','{noop}flowkit','vp3@flowkit.local',4,1,''),
- (9,'fin1','吴财务','{noop}flowkit','fin1@flowkit.local',5,1,''),
- (10,'keeper','库管员老周','{noop}flowkit','keeper@flowkit.local',6,1,'储备粮库负责人'),
- (11,'reg1','登记员小陈','{noop}flowkit','reg1@flowkit.local',6,1,'');
-
-INSERT IGNORE INTO sys_user_post (user_id, post_id) VALUES
- (2,1),(3,1),(4,1),(5,2),(6,3),(7,3),(8,3),(9,4),(10,5),(11,6);
 
 INSERT IGNORE INTO sys_role (id, code, name, sort, data_scope, status, remark) VALUES
  (1,'super_admin','平台超管',1,'ALL',1,'全部菜单；权限通配 *:*:*'),
@@ -406,15 +330,9 @@ INSERT IGNORE INTO sys_menu (id, parent_id, name, type, path, component, perms, 
  (5,0,'流程运维','M','/ops',NULL,NULL,'DataAnalysis',30),
  (6,0,'开放平台','M','/open',NULL,NULL,'Connection',40),
  (1,0,'系统管理','M','/system',NULL,NULL,'Setting',90),
- (101,1,'用户管理','C','user','system/user/index','system:user:list','User',1),
- (1011,101,'新增用户','F',NULL,NULL,'system:user:create',NULL,1),
- (1012,101,'修改用户','F',NULL,NULL,'system:user:update',NULL,2),
- (1013,101,'删除用户','F',NULL,NULL,'system:user:delete',NULL,3),
- (102,1,'部门管理','C','dept','system/dept/index','system:dept:list','OfficeBuilding',2),
- (103,1,'岗位管理','C','post','system/post/index','system:post:list','Postcard',3),
- (104,1,'角色管理','C','role','system/role/index','system:role:list','UserFilled',4),
- (105,1,'菜单管理','C','menu','system/menu/index','system:menu:list','Menu',5),
- (107,1,'操作日志','C','operlog','system/operlog/index','system:operlog:list','Document',6),
+ (104,1,'角色管理','C','role','system/role/index','system:role:list','UserFilled',1),
+ (105,1,'菜单管理','C','menu','system/menu/index','system:menu:list','Menu',2),
+ (107,1,'操作日志','C','operlog','system/operlog/index','system:operlog:list','Document',3),
  (1071,107,'删除日志','F',NULL,NULL,'system:operlog:delete',NULL,1),
  (209,3,'流程发起','C','template','bpm/template/index','bpm:template:list','Stamp',1),
  (2091,209,'新增模板','F',NULL,NULL,'bpm:template:create',NULL,1),

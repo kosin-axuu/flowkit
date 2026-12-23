@@ -75,8 +75,10 @@ public class PasswordCrypto {
      * 口令入站统一入口：rsa-oaep 模式下必须解出合法密文，明文/坏包一律业务拒绝。
      */
     public String open(String value) {
-        if (!enforced()) return value;
-        if (value == null || value.isBlank()) throw new BizException("密码密文为空");
+        if (!enforced())
+            return value;
+        if (value == null || value.isBlank())
+            throw new BizException("密码密文为空");
         byte[] ct;
         try {
             ct = Base64.getDecoder().decode(value);

@@ -5,11 +5,11 @@ import java.util.List;
 /**
  * 管理台只读用户目录 SPI（可插拔点）。
  * <p>
- * 管理台自身仅维护「角色 / 菜单 / 账号授权」等 RBAC 数据，不作为公司人员主数据源。
+ * 管理台自身不维护任何员工档案表（无 {@code sys_user} / {@code sys_dept} / {@code sys_post}），
+ * 仅维护本后台的「角色 / 菜单 / 账号授权」。
  * <ul>
- *   <li>开源/本地演示默认由 {@link LocalUserDirectorySpi} 兜底（读取本地 {@code sys_user} 种子表）；</li>
- *   <li>公司内网部署时，只需注册自定义 {@code @Component} 实现本接口对接公司现成的用户中心 / SSO / 企微接口即可自动接管，
- *       无需外部系统配合改造。</li>
+ *   <li>默认由 {@link LocalUserDirectorySpi} 提供配置中的本地应急超管账号；</li>
+ *   <li>公司内网部署时，注册自定义 {@code @Component} 实现本接口对接公司现成用户中心 / SSO / 企微接口即可自动接管。</li>
  * </ul>
  */
 public interface UserDirectorySpi {
@@ -23,4 +23,9 @@ public interface UserDirectorySpi {
 
     /** 按关键词检索可用用户（供角色成员授权、任务改派/加签下拉选人，最多返回 {@code limit} 条）。 */
     List<UserProfile> search(String keyword, int limit);
+
+    /** 可选：解析某用户的部门负责人账号（供 START_USER_DEPT_LEADER 派单策略使用，默认返回 null）。 */
+    default String findDeptLeader(String username) {
+        return null;
+    }
 }

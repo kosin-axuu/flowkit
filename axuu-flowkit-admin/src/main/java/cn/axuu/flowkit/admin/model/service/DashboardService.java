@@ -47,7 +47,7 @@ public class DashboardService {
         out.put("runningByEngine", running);
         out.put("runningTotal", total);
         out.put("myTodo", taskService.todo(p.username(), taskService.groupsFor(p.roleCodes(), p.deptId()), 1, 1).get("total"));
-        out.put("unread", notifyService.unreadCount(p.id()));
+        out.put("unread", notifyService.unreadCount(p.username()));
         LocalDateTime day0 = LocalDate.now().atStartOfDay();
         out.put("todayStarted", startLogMapper.selectCount(new QueryWrapper<BpmInstanceStartLog>().ge("created_at", day0)));
         out.put("timeout7d", hookLogMapper.selectCount(new QueryWrapper<BpmHookLog>()

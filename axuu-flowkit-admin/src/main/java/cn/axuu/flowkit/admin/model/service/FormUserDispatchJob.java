@@ -7,8 +7,6 @@ import cn.axuu.flowkit.admin.model.entity.BpmDeferredAssign;
 import cn.axuu.flowkit.admin.model.entity.BpmHookLog;
 import cn.axuu.flowkit.admin.model.mapper.BpmDeferredAssignMapper;
 import cn.axuu.flowkit.admin.model.mapper.BpmHookLogMapper;
-import cn.axuu.flowkit.admin.system.entity.SysUser;
-import cn.axuu.flowkit.admin.system.mapper.SysUserMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -32,14 +30,12 @@ public class FormUserDispatchJob {
 
     private final BpmDeferredAssignMapper queueMapper;
     private final BpmHookLogMapper hookLogMapper;
-    private final SysUserMapper userMapper;
     private final Map<String, EngineGateway> gateways;
 
     public FormUserDispatchJob(BpmDeferredAssignMapper queueMapper, BpmHookLogMapper hookLogMapper,
-                               SysUserMapper userMapper, List<EngineGateway> gatewayList) {
+                               List<EngineGateway> gatewayList) {
         this.queueMapper = queueMapper;
         this.hookLogMapper = hookLogMapper;
-        this.userMapper = userMapper;
         this.gateways = gatewayList.stream().collect(Collectors.toMap(EngineGateway::engine, g -> g));
     }
 
@@ -65,11 +61,9 @@ public class FormUserDispatchJob {
 
         String picked = varText(gw.instanceVariables(row.getProcessInstanceId()), row.getVariableName());
         if (picked == null || picked.isBlank()) { fail(row, "表单字段[" + row.getVariableName() + "]尚无值，等待提交"); return; }
-        SysUser u = userMapper.selectOne(new QueryWrapper<SysUser>().eq("username", picked));
-        if (u == null || !Constants.STATUS_ENABLED.equals(u.getStatus())) { fail(row, "表单字段值[" + picked + "]不是有效的启用账号"); return; }
 
-        gw.transfer(task.path("id").asText(), picked);
-        done(row, "FORM_USER: 表单字段[" + row.getVariableName() + "] -> " + picked);
+        gw.transfer(task.path("id").asText(), picked.trim());
+        done(row, "FORM_USER: 表单字段[" + row.getVariableName() + "] -> " + picked.trim());
     }
 
     /** Flowable {data:[..]} / Camunda [..] 双形态归一（同 tasksOf 消费惯例）。 */

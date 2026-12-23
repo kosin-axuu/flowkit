@@ -1,10 +1,8 @@
 package cn.axuu.flowkit.admin.system.controller;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import cn.axuu.flowkit.admin.common.ApiResponse;
 import cn.axuu.flowkit.admin.system.dto.Reqs;
 import cn.axuu.flowkit.admin.system.entity.SysMenu;
-import cn.axuu.flowkit.admin.system.entity.SysPost;
 import cn.axuu.flowkit.admin.system.entity.SysTenant;
 import cn.axuu.flowkit.admin.system.service.PlainCrudService;
 import jakarta.validation.Valid;
@@ -16,58 +14,15 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 /**
- * 岗位/菜单/租户三个薄 Controller，就近放一个文件（CRUD 形状一致，演示仓库不铺陈）。
+ * 菜单/租户薄 Controller。
  */
 final class CrudControllers {
     private CrudControllers() {
-    }
-}
-
-@RestController
-@RequestMapping("/api/admin/system/posts")
-class PostController {
-    private final PlainCrudService service;
-
-    PostController(PlainCrudService service) {
-        this.service = service;
-    }
-
-    @GetMapping
-    @PreAuthorize("@perm.has('system:post:list')")
-    public ApiResponse<Page<SysPost>> page(@RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "10") int size) {
-        return ApiResponse.ok(service.postPage(page, size));
-    }
-
-    @GetMapping("/all")
-    @PreAuthorize("@perm.has('system:post:list')")
-    public ApiResponse<List<SysPost>> list() {
-        return ApiResponse.ok(service.postList());
-    }
-
-    @PostMapping
-    @PreAuthorize("@perm.has('system:post:create')")
-    public ApiResponse<SysPost> create(@Valid @RequestBody Reqs.PostReq req) {
-        return ApiResponse.ok(service.postCreate(req));
-    }
-
-    @PutMapping("/{id}")
-    @PreAuthorize("@perm.has('system:post:update')")
-    public ApiResponse<Void> update(@PathVariable Long id, @RequestBody Reqs.PostReq req) {
-        service.postUpdate(id, req);
-        return ApiResponse.ok(null);
-    }
-
-    @DeleteMapping("/{id}")
-    @PreAuthorize("@perm.has('system:post:delete')")
-    public ApiResponse<Void> delete(@PathVariable Long id) {
-        service.postDelete(id);
-        return ApiResponse.ok(null);
     }
 }
 

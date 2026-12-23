@@ -165,20 +165,7 @@ async function loadRefs() {
   } catch {
     roleOpts.value = []
   }
-  try {
-    const ds = await sys.deptTree()
-    const flat: any[] = []
-    const walk = (nodes: any[]) => {
-      for (const n of nodes || []) {
-        if (n.code) flat.push({code: n.code, name: n.name || n.code})
-        if (Array.isArray(n.children)) walk(n.children)
-      }
-    }
-    walk(Array.isArray(ds) ? ds : [])
-    deptOpts.value = flat
-  } catch {
-    deptOpts.value = []
-  }
+  deptOpts.value = []
 }
 
 async function open() {

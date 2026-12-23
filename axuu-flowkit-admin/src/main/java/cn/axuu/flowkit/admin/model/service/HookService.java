@@ -11,10 +11,7 @@ import cn.axuu.flowkit.admin.model.entity.BpmInstanceStartLog;
 import cn.axuu.flowkit.admin.model.mapper.BpmDeferredAssignMapper;
 import cn.axuu.flowkit.admin.model.mapper.BpmHookLogMapper;
 import cn.axuu.flowkit.admin.model.mapper.BpmInstanceStartLogMapper;
-import cn.axuu.flowkit.admin.system.entity.SysDept;
-import cn.axuu.flowkit.admin.system.entity.SysUser;
-import cn.axuu.flowkit.admin.system.mapper.SysDeptMapper;
-import cn.axuu.flowkit.admin.system.mapper.SysUserMapper;
+import cn.axuu.flowkit.admin.security.UserDirectorySpi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -46,8 +43,7 @@ public class HookService {
     private final NotifyService notify;
     private final BpmHookLogMapper hookLogMapper;
     private final BpmInstanceStartLogMapper startLogMapper;
-    private final SysUserMapper userMapper;
-    private final SysDeptMapper deptMapper;
+    private final UserDirectorySpi userDirectory;
     private final Map<String, EngineGateway> gateways;
     private final BpmDeferredAssignMapper deferredMapper;
 
@@ -55,14 +51,13 @@ public class HookService {
     private String hookSecret;
 
     public HookService(ModelService modelService, NotifyService notify, BpmHookLogMapper hookLogMapper,
-                       BpmInstanceStartLogMapper startLogMapper, SysUserMapper userMapper, SysDeptMapper deptMapper,
+                       BpmInstanceStartLogMapper startLogMapper, UserDirectorySpi userDirectory,
                        List<EngineGateway> gatewayList, BpmDeferredAssignMapper deferredMapper) {
         this.modelService = modelService;
         this.notify = notify;
         this.hookLogMapper = hookLogMapper;
         this.startLogMapper = startLogMapper;
-        this.userMapper = userMapper;
-        this.deptMapper = deptMapper;
+        this.userDirectory = userDirectory;
         this.gateways = gatewayList.stream().collect(java.util.stream.Collectors.toMap(EngineGateway::engine, g -> g));
         this.deferredMapper = deferredMapper;
     }
@@ -179,23 +174,13 @@ public class HookService {
                                 reason = "无发起归因且监听器未上报 startBy";
                                 break;
                             }
-                            SysUser su = userMapper.selectOne(new QueryWrapper<SysUser>().eq("username", startUser));
-                            if (su == null || su.getDeptId() == null) {
-                                reason = "发起人或部门缺失";
+                            String leader = userDirectory.findDeptLeader(startUser);
+                            if (leader == null || leader.isBlank()) {
+                                reason = "当前 UserDirectorySpi 未返回发起人[" + startUser + "]的部门负责人";
                                 break;
                             }
-                            SysDept dept = deptMapper.selectById(su.getDeptId());
-                            if (dept == null || dept.getLeaderUserId() == null) {
-                                reason = "部门无负责人";
-                                break;
-                            }
-                            SysUser leader = userMapper.selectById(dept.getLeaderUserId());
-                            if (leader == null) {
-                                reason = "负责人账号不存在";
-                                break;
-                            }
-                            out.put("assignee", leader.getUsername());
-                            reason = "START_USER_DEPT_LEADER: " + startUser + " -> " + dept.getName() + " 负责人 " + leader.getUsername();
+                            out.put("assignee", leader.trim());
+                            reason = "START_USER_DEPT_LEADER: " + startUser + " -> " + leader.trim();
                         }
                         case "FORM_USER" -> {
                             // 正解（M11）：监听器在引擎命令事务内读不到未提交的发起表单变量，只入队；

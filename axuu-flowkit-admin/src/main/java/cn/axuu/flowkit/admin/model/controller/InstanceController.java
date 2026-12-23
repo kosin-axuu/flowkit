@@ -79,8 +79,9 @@ public class InstanceController {
     public ApiResponse<Map<String, Object>> running(@PathVariable String engine, @AuthenticationPrincipal LoginPrincipal p,
                                                     @RequestParam(defaultValue = "1") int page,
                                                     @RequestParam(defaultValue = "10") int size,
-                                                    @RequestParam(required = false) String keyword) {
-        return ApiResponse.ok(service.running(engine, p, page, size, keyword));
+                                                    @RequestParam(required = false) String keyword,
+                                                    @RequestParam(defaultValue = "all") String status) {
+        return ApiResponse.ok(service.running(engine, p, page, size, keyword, status));
     }
 
     @GetMapping("/{engine}/{processInstanceId}/variables")

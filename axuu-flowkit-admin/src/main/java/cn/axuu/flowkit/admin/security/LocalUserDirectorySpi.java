@@ -1,52 +1,47 @@
 package cn.axuu.flowkit.admin.security;
 
-import cn.axuu.flowkit.admin.common.Constants;
-import cn.axuu.flowkit.admin.system.entity.SysUser;
-import cn.axuu.flowkit.admin.system.mapper.SysUserMapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import cn.axuu.flowkit.admin.config.AdminProperties;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
- * 默认本地用户目录实现（由 {@code SecurityConfig} 在宿主未注册自定义 {@link UserDirectorySpi} 时按需装配，保证开箱即用）。
+ * 默认只读用户目录实现（仅包含配置文件中的本地应急超管账号；宿主注册自定义 {@link UserDirectorySpi} Bean 时自动替换）。
  */
 public class LocalUserDirectorySpi implements UserDirectorySpi {
-    private final SysUserMapper userMapper;
+    private final AdminProperties props;
 
-    public LocalUserDirectorySpi(SysUserMapper userMapper) {
-        this.userMapper = userMapper;
+    public LocalUserDirectorySpi(AdminProperties props) {
+        this.props = props;
     }
 
     @Override
     public UserProfile findByUsername(String username) {
         if (username == null || username.isBlank()) return null;
-        SysUser u = userMapper.selectOne(new QueryWrapper<SysUser>().eq("username", username.trim()));
-        return u == null ? null : toProfile(u);
+        AdminProperties.Security sec = props.getSecurity();
+        if (sec.isLocalAdminEnabled() && sec.getLocalAdminUsername().equals(username.trim())) {
+            return localAdminProfile(sec);
+        }
+        return null;
     }
 
     @Override
     public List<UserProfile> search(String keyword, int limit) {
-        int max = Math.max(1, Math.min(200, limit));
-        QueryWrapper<SysUser> qw = new QueryWrapper<SysUser>()
-                .eq("status", Constants.STATUS_ENABLED)
-                .orderByAsc("id");
-        if (keyword != null && !keyword.isBlank()) {
-            String kw = keyword.trim();
-            qw.and(w -> w.like("username", kw).or().like("nickname", kw));
+        AdminProperties.Security sec = props.getSecurity();
+        if (!sec.isLocalAdminEnabled()) return List.of();
+        UserProfile admin = localAdminProfile(sec);
+        if (keyword == null || keyword.isBlank()) return List.of(admin);
+        String kw = keyword.trim().toLowerCase(Locale.ROOT);
+        if (admin.username().toLowerCase(Locale.ROOT).contains(kw)
+                || admin.nickname().toLowerCase(Locale.ROOT).contains(kw)) {
+            return List.of(admin);
         }
-        return userMapper.selectPage(new Page<>(1, max), qw).getRecords().stream()
-                .map(LocalUserDirectorySpi::toProfile)
-                .toList();
+        return List.of();
     }
 
-    private static UserProfile toProfile(SysUser u) {
-        return new UserProfile(
-                u.getUsername(),
-                u.getNickname() == null || u.getNickname().isBlank() ? u.getUsername() : u.getNickname(),
-                u.getDeptId() == null ? null : String.valueOf(u.getDeptId()),
-                u.getEmail(),
-                Constants.STATUS_ENABLED.equals(u.getStatus())
-        );
+    private static UserProfile localAdminProfile(AdminProperties.Security sec) {
+        String u = sec.getLocalAdminUsername();
+        String n = sec.getLocalAdminNickname();
+        return new UserProfile(u, (n == null || n.isBlank()) ? u : n, null, null, true);
     }
 }

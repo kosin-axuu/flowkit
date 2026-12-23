@@ -305,6 +305,24 @@ public class EngineCamundaClient implements EngineGateway {
         return rest.get().uri("/process-instance?maxResults=" + window).retrieve().body(JsonNode.class);
     }
 
+    @Override
+    public JsonNode historicInstances(int window, String status) {
+        String filter = "running".equalsIgnoreCase(status) ? "&unfinished=true"
+                : ("finished".equalsIgnoreCase(status) ? "&finished=true" : "");
+        return rest.get().uri("/history/process-instance?sortBy=startTime&sortOrder=desc&maxResults=" + window + filter)
+                .retrieve().body(JsonNode.class);
+    }
+
+    @Override
+    public JsonNode historicInstance(String processInstanceId) {
+        try {
+            return rest.get().uri("/history/process-instance/" + processInstanceId).retrieve().body(JsonNode.class);
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404) return null;
+            throw e;
+        }
+    }
+
     /** 7.24 实证：GET /process-instance/count → {"count":N}（引擎侧总数，不受窗口截断）。 */
     @Override
     public int countRunningInstances() {

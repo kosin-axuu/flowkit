@@ -197,6 +197,43 @@ public class AdminProperties {
          * allowUnassignedLogin=true 时，未显式分配角色的登录用户默认拥有的公共角色编码。
          */
         private String defaultRole = "approver";
+        /** 本地应急超管账号开关（无 sys_user 表，日常登录建议接入公司 SSO）。 */
+        private boolean localAdminEnabled = true;
+        private String localAdminUsername = "admin";
+        private String localAdminPassword = "{noop}admin123";
+        private String localAdminNickname = "平台管理员";
+
+        public boolean isLocalAdminEnabled() {
+            return localAdminEnabled;
+        }
+
+        public void setLocalAdminEnabled(boolean v) {
+            localAdminEnabled = v;
+        }
+
+        public String getLocalAdminUsername() {
+            return localAdminUsername;
+        }
+
+        public void setLocalAdminUsername(String v) {
+            localAdminUsername = v;
+        }
+
+        public String getLocalAdminPassword() {
+            return localAdminPassword;
+        }
+
+        public void setLocalAdminPassword(String v) {
+            localAdminPassword = v;
+        }
+
+        public String getLocalAdminNickname() {
+            return localAdminNickname;
+        }
+
+        public void setLocalAdminNickname(String v) {
+            localAdminNickname = v;
+        }
 
         public boolean isAllowUnassignedLogin() {
             return allowUnassignedLogin;

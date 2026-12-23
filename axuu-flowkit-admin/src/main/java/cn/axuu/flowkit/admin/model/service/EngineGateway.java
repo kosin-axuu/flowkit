@@ -81,6 +81,12 @@ public interface EngineGateway {
     /** 运行中实例列表（取最近 window 条；引擎不排序，admin 侧统一倒序归一）。 */
     JsonNode runningInstances(int window);
 
+    /** 历史/全量实例列表（含运行中与已完结，startTime 倒序，取最近 window 条；status: all / running / finished）。 */
+    JsonNode historicInstances(int window, String status);
+
+    /** 单个历史实例详情（含运行中与已完结）；404 返回 null。 */
+    JsonNode historicInstance(String processInstanceId);
+
     /** 运行中实例总数（引擎侧 count，不受窗口截断；Camunda /process-instance/count，Flowable 列表信封 total）。 */
     int countRunningInstances();
 

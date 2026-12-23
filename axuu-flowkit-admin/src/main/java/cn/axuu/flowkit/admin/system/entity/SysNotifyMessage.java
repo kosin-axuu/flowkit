@@ -6,12 +6,12 @@ import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.LocalDateTime;
 
-/** 站内信（M4b 通知通道；biz_key=engine:任务或实例 id，前端据此跳转）。 */
+/** 站内信（按全局统一 username 收件，不依赖本地 sys_user.id）。 */
 @TableName("sys_notify_message")
 public class SysNotifyMessage {
     @TableId(type = IdType.AUTO)
     public Long id;
-    public Long userId;
+    public String username;
     public String templateCode;
     public String type;
     public String title;
@@ -23,8 +23,8 @@ public class SysNotifyMessage {
 
     public Long getId() { return id; }
     public void setId(Long v) { id = v; }
-    public Long getUserId() { return userId; }
-    public void setUserId(Long v) { userId = v; }
+    public String getUsername() { return username; }
+    public void setUsername(String v) { username = v; }
     public String getTemplateCode() { return templateCode; }
     public void setTemplateCode(String v) { templateCode = v; }
     public String getType() { return type; }

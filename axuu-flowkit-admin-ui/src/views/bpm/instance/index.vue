@@ -1,7 +1,7 @@
 <template>
   <div class="ff-head">
     <div><h2>流程实例</h2>
-      <p class="desc">运行实例运维 · 轨迹叠加 / 变量 / 迁移 / 钩子留痕</p></div>
+      <p class="desc">全量实例运维（运行中 + 已完结）· 轨迹叠加 / 变量 / 迁移 / 钩子留痕</p></div>
     <div class="spacer"></div>
   </div>
   <div class="page-card">
@@ -10,30 +10,40 @@
         <el-radio-button value="flowable">Flowable</el-radio-button>
         <el-radio-button value="camunda">Camunda</el-radio-button>
       </el-radio-group>
+      <el-radio-group v-model="status" @change="search">
+        <el-radio-button value="all">全部</el-radio-button>
+        <el-radio-button value="running">运行中</el-radio-button>
+        <el-radio-button value="finished">已完结</el-radio-button>
+      </el-radio-group>
       <el-input v-model="keyword" placeholder="按流程/实例ID/单号过滤" clearable style="width:240px"
                 @keyup.enter="search" @clear="search"/>
       <div class="spacer"/>
       <el-button type="primary" plain @click="load">刷新</el-button>
     </div>
     <el-table :data="rows" border v-loading="loading">
-      <el-table-column prop="name" label="流程" width="170"/>
+      <el-table-column prop="name" label="流程" width="170" show-overflow-tooltip/>
       <el-table-column prop="processInstanceId" label="实例 ID" min-width="230" show-overflow-tooltip/>
       <el-table-column prop="startUser" label="发起人" width="110"/>
       <el-table-column prop="businessKey" label="业务单号" width="130" show-overflow-tooltip/>
-      <el-table-column prop="startTime" label="开始时间" width="185"/>
-      <el-table-column label="挂起" width="80">
+      <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-tag v-if="row.suspended" size="small" type="danger">挂起</el-tag>
+          <el-tag v-else-if="row.running" size="small" type="warning">运行中</el-tag>
+          <el-tag v-else size="small" type="success">已完结</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="170" fixed="right">
+      <el-table-column prop="startTime" label="开始时间" width="180"/>
+      <el-table-column prop="endTime" label="结束时间" width="180">
+        <template #default="{ row }">{{ row.endTime || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="open(row)">详情/追踪</el-button>
-          <el-button link type="warning" v-perm="'bpm:instance:migrate'" @click="openMig(row)">迁移</el-button>
+          <el-button v-if="row.running" link type="warning" v-perm="'bpm:instance:migrate'" @click="openMig(row)">迁移</el-button>
         </template>
       </el-table-column>
     </el-table>
-    <el-empty v-if="!rows.length && !loading" description="该引擎暂无运行实例"/>
+    <el-empty v-if="!rows.length && !loading" description="该引擎暂无匹配流程实例"/>
     <div class="pager" style="margin-top:10px">
       <el-pagination background layout="total, prev, pager, next" :total="total" v-model:current-page="page"
                      @change="load"/>
@@ -181,7 +191,8 @@ import Viewer from '@/components/bpmn/viewer.vue'
 import {saveBlob} from '@/utils/download'
 
 const route = useRoute()
-const engine = ref((route.query.engine as string) || 'flowable')
+const engine = ref((route.query.engine as string) || 'camunda')
+const status = ref('all')
 const keyword = ref('')
 const page = ref(1);
 const size = 10;
@@ -263,7 +274,7 @@ function search() {
 async function load() {
   loading.value = true
   try {
-    const p = await bpm.runningList(engine.value, {page: page.value, size, keyword: keyword.value || undefined}) || {}
+    const p = await bpm.runningList(engine.value, {page: page.value, size, keyword: keyword.value || undefined, status: status.value}) || {}
     rows.value = p.records || [];
     total.value = p.total || 0;
     truncated.value = !!p.truncated;
@@ -380,7 +391,12 @@ onMounted(async () => {
   if (qpid) keyword.value = qpid // pid 深链：后端 keyword 过滤命中后自动开抽屉
   await load()
   if (qpid) {
-    const hit = rows.value.find((r: any) => r.processInstanceId === qpid)
+    let hit = rows.value.find((r: any) => r.processInstanceId === qpid)
+    if (!hit && !route.query.engine) {
+      engine.value = engine.value === 'flowable' ? 'camunda' : 'flowable'
+      await load()
+      hit = rows.value.find((r: any) => r.processInstanceId === qpid)
+    }
     if (hit) await open(hit)
   }
 })

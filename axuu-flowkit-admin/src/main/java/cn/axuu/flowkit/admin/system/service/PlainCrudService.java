@@ -1,16 +1,13 @@
 package cn.axuu.flowkit.admin.system.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import cn.axuu.flowkit.admin.common.BizException;
 import cn.axuu.flowkit.admin.common.Constants;
 import cn.axuu.flowkit.admin.system.dto.Reqs;
 import cn.axuu.flowkit.admin.system.entity.SysMenu;
-import cn.axuu.flowkit.admin.system.entity.SysPost;
 import cn.axuu.flowkit.admin.system.entity.SysRoleMenu;
 import cn.axuu.flowkit.admin.system.entity.SysTenant;
 import cn.axuu.flowkit.admin.system.mapper.SysMenuMapper;
-import cn.axuu.flowkit.admin.system.mapper.SysPostMapper;
 import cn.axuu.flowkit.admin.system.mapper.SysRoleMenuMapper;
 import cn.axuu.flowkit.admin.system.mapper.SysTenantMapper;
 import org.springframework.stereotype.Service;
@@ -22,58 +19,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 岗位/菜单/租户这三张纯本地表的 CRUD（不同步引擎——引擎只关心用户与候选组）。
+ * 菜单/租户纯本地表的 CRUD。
  */
 @Service
 public class PlainCrudService {
-    private final SysPostMapper postMapper;
     private final SysMenuMapper menuMapper;
     private final SysRoleMenuMapper roleMenuMapper;
     private final SysTenantMapper tenantMapper;
 
-    public PlainCrudService(SysPostMapper postMapper, SysMenuMapper menuMapper, SysRoleMenuMapper roleMenuMapper, SysTenantMapper tenantMapper) {
-        this.postMapper = postMapper;
+    public PlainCrudService(SysMenuMapper menuMapper, SysRoleMenuMapper roleMenuMapper, SysTenantMapper tenantMapper) {
         this.menuMapper = menuMapper;
         this.roleMenuMapper = roleMenuMapper;
         this.tenantMapper = tenantMapper;
-    }
-
-    // ---- posts ----
-    public Page<SysPost> postPage(int page, int size) {
-        return postMapper.selectPage(new Page<>(page, size), new QueryWrapper<SysPost>().orderByAsc("sort"));
-    }
-
-    public List<SysPost> postList() {
-        return postMapper.selectList(new QueryWrapper<SysPost>().eq("status", Constants.STATUS_ENABLED).orderByAsc("sort"));
-    }
-
-    @Transactional
-    public SysPost postCreate(Reqs.PostReq req) {
-        if (postMapper.selectCount(new QueryWrapper<SysPost>().eq("code", req.code())) > 0)
-            throw new BizException("岗位编码已存在");
-        SysPost p = new SysPost();
-        p.setCode(req.code());
-        p.setName(req.name());
-        p.setSort(req.sort() == null ? 0 : req.sort());
-        p.setStatus(req.status() == null ? Constants.STATUS_ENABLED : req.status());
-        postMapper.insert(p);
-        return p;
-    }
-
-    @Transactional
-    public void postUpdate(Long id, Reqs.PostReq req) {
-        SysPost p = postMapper.selectById(id);
-        if (p == null) throw new BizException("岗位不存在");
-        p.setCode(req.code());
-        p.setName(req.name());
-        if (req.sort() != null) p.setSort(req.sort());
-        if (req.status() != null) p.setStatus(req.status());
-        postMapper.updateById(p);
-    }
-
-    @Transactional
-    public void postDelete(Long id) {
-        postMapper.deleteById(id);
     }
 
     // ---- menus ----

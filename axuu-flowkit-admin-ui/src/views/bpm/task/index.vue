@@ -16,6 +16,9 @@
               </el-tag>
             </template>
           </el-table-column>
+          <el-table-column prop="processName" label="流程名称" min-width="150" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.processName || '-' }}</template>
+          </el-table-column>
           <el-table-column prop="name" label="任务" width="150"/>
           <el-table-column prop="processInstanceId" label="实例" width="210" show-overflow-tooltip/>
           <el-table-column label="发起人" width="110">
@@ -51,7 +54,7 @@
               <el-tag size="small" :type="row.assignee === auth.user?.username ? '' : 'info'"
                       style="margin-left:6px">{{ row.assignee === auth.user?.username ? '已认领' : '可认领' }}</el-tag></span>
             </div>
-            <div class="mc-sub">{{ starterMap[row.processInstanceId] || '-' }} · {{ row.createTime }}</div>
+            <div class="mc-sub">{{ row.processName || '-' }} · {{ starterMap[row.processInstanceId] || '-' }} · {{ row.createTime }}</div>
             <div class="mc-acts">
               <el-button size="small" type="primary" @click="openHandle(row)">办理</el-button>
               <el-button v-if="!row.assignee" size="small" type="success" v-perm="'bpm:task:handle'"
@@ -75,12 +78,15 @@
       <el-tab-pane label="已办" name="done">
         <el-table v-if="!isMobile" :data="dones" border v-loading="loading">
           <el-table-column prop="engine" label="引擎" width="100"/>
+          <el-table-column prop="processName" label="流程名称" min-width="150" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.processName || '-' }}</template>
+          </el-table-column>
           <el-table-column prop="name" label="任务" width="160"/>
           <el-table-column prop="taskDefinitionKey" label="节点" width="120"/>
           <el-table-column prop="endTime" label="办结时间" width="190"/>
           <el-table-column label="" min-width="120">
             <template #default="{ row }">
-              <el-button link type="primary" @click="$router.push('/ops/instance?pid=' + row.processInstanceId)">
+              <el-button link type="primary" @click="$router.push({path: '/ops/instance', query: {engine: row.engine, pid: row.processInstanceId}})">
                 看实例
               </el-button>
             </template>
@@ -92,10 +98,10 @@
             <div class="mc-head"><b>{{ row.name }}</b>
               <el-tag size="small" effect="plain">{{ row.engine }}</el-tag>
             </div>
-            <div class="mc-sub">{{ row.taskDefinitionKey }} · {{ row.endTime }}</div>
+            <div class="mc-sub">{{ row.processName || '-' }} · {{ row.taskDefinitionKey }} · {{ row.endTime }}</div>
             <div class="mc-acts">
               <el-button size="small" text type="primary"
-                         @click="$router.push('/ops/instance?pid=' + row.processInstanceId)">看实例
+                         @click="$router.push({path: '/ops/instance', query: {engine: row.engine, pid: row.processInstanceId}})">看实例
               </el-button>
             </div>
           </div>
@@ -117,7 +123,7 @@
           <el-table-column prop="createdAt" label="发起时间" width="180"/>
           <el-table-column label="操作" width="250">
             <template #default="{ row }">
-              <el-button link type="primary" @click="$router.push('/ops/instance?pid=' + row.processInstanceId)">追踪
+              <el-button link type="primary" @click="$router.push({path: '/ops/instance', query: {engine: row.engine, pid: row.processInstanceId}})">追踪
               </el-button>
               <el-button link type="warning" v-perm="'bpm:task:withdraw'" @click="withdraw(row)">撤回</el-button>
               <el-button link type="danger" v-perm="'bpm:instance:cancel'" @click="cancel(row)">撤销</el-button>
@@ -132,7 +138,7 @@
             <div class="mc-sub">{{ row.createdAt }}</div>
             <div class="mc-acts">
               <el-button size="small" text type="primary"
-                         @click="$router.push('/ops/instance?pid=' + row.processInstanceId)">追踪
+                         @click="$router.push({path: '/ops/instance', query: {engine: row.engine, pid: row.processInstanceId}})">追踪
               </el-button>
               <el-button size="small" text type="warning" v-perm="'bpm:task:withdraw'" @click="withdraw(row)">撤回
               </el-button>

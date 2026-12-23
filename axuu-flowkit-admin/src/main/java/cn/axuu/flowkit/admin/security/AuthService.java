@@ -7,12 +7,10 @@ import cn.axuu.flowkit.admin.config.AdminProperties;
 import cn.axuu.flowkit.admin.system.entity.SysMenu;
 import cn.axuu.flowkit.admin.system.entity.SysRole;
 import cn.axuu.flowkit.admin.system.entity.SysRoleMenu;
-import cn.axuu.flowkit.admin.system.entity.SysUser;
 import cn.axuu.flowkit.admin.system.entity.SysUserRole;
 import cn.axuu.flowkit.admin.system.mapper.SysMenuMapper;
 import cn.axuu.flowkit.admin.system.mapper.SysRoleMapper;
 import cn.axuu.flowkit.admin.system.mapper.SysRoleMenuMapper;
-import cn.axuu.flowkit.admin.system.mapper.SysUserMapper;
 import cn.axuu.flowkit.admin.system.mapper.SysUserRoleMapper;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -25,16 +23,16 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 登录与主体装配：
+ * 登录与主体装配（无本地 {@code sys_user} 表）：
  * <ul>
- *   <li>本地密码登录支持 DelegatingPasswordEncoder（种子 {noop} 可登，新建用户存 {bcrypt}）；</li>
- *   <li>SSO 外部认证（{@link #issueForExternalUser}）直接按全局统一 {@code username} 加载本平台 RBAC 角色与权限，不依赖本地 {@code sys_user}；</li>
- *   <li>未在 Admin 分配过角色的员工受 {@code flowkit.security.allow-unassigned-login} 与 {@code default-role} 控制。</li>
+ *   <li>本地应急登录：仅校验配置文件 {@code flowkit.security.local-admin-*} 的唯一超管账号；</li>
+ *   <li>日常登录：由公司 SSO（{@link SsoTicketVerifier} → {@link #issueForExternalUser}）完成身份认证，
+ *       按全局统一 {@code username} 从 {@code sys_user_role} 加载本后台角色，未分配角色时按
+ *       {@code allow-unassigned-login} 与 {@code default-role} 决定放行公共工作台或拒绝登录。</li>
  * </ul>
  */
 @Service
 public class AuthService {
-    private final SysUserMapper userMapper;
     private final SysUserRoleMapper userRoleMapper;
     private final SysRoleMapper roleMapper;
     private final SysRoleMenuMapper roleMenuMapper;
@@ -45,10 +43,9 @@ public class AuthService {
     private final JwtService jwt;
     private final PasswordCrypto crypto;
 
-    public AuthService(SysUserMapper userMapper, SysUserRoleMapper userRoleMapper, SysRoleMapper roleMapper,
+    public AuthService(SysUserRoleMapper userRoleMapper, SysRoleMapper roleMapper,
                        SysRoleMenuMapper roleMenuMapper, SysMenuMapper menuMapper, UserDirectorySpi userDirectory,
                        AdminProperties props, PasswordEncoder encoder, JwtService jwt, PasswordCrypto crypto) {
-        this.userMapper = userMapper;
         this.userRoleMapper = userRoleMapper;
         this.roleMapper = roleMapper;
         this.roleMenuMapper = roleMenuMapper;
@@ -60,34 +57,35 @@ public class AuthService {
         this.crypto = crypto;
     }
 
+    /** 本地应急超管登录（配置于 flowkit.security.local-admin-*）。 */
     public Map<String, Object> login(String username, String rawPassword) {
+        AdminProperties.Security sec = props.getSecurity();
+        if (!sec.isLocalAdminEnabled()) {
+            throw new BizException("本地应急登录已关闭，请使用公司统一 SSO 登录");
+        }
         rawPassword = crypto.open(rawPassword); // M11: 默认只接受 RSA-OAEP(SHA-256) 密文
-        SysUser u = userMapper.selectOne(new QueryWrapper<SysUser>().eq("username", username));
-        if (u == null || !encoder.matches(rawPassword, u.getPassword())) {
+        String expectedUser = sec.getLocalAdminUsername();
+        String expectedPass = sec.getLocalAdminPassword();
+        if (expectedUser == null || !expectedUser.equals(username) || !passwordMatches(rawPassword, expectedPass)) {
             throw new BizException("账号或密码错误");
         }
-        if (!Constants.STATUS_ENABLED.equals(u.getStatus())) {
-            throw new BizException("账号已停用");
-        }
-        LoginPrincipal p = principalOf(u.getId(), u.getUsername(), u.getNickname(), u.getDeptId(), true);
+        LoginPrincipal p = localAdminPrincipal();
         return buildLoginResponse(p);
     }
 
-    /**
-     * 供 SSO 外部统一认证登录签发 JWT：按 username 装配本后台角色与公共默认权限。
-     */
+    /** 供 SSO 外部统一认证登录签发 JWT：按 username 装配本后台角色与公共默认权限。 */
     public Map<String, Object> issueForExternalUser(String username, String fallbackNickname) {
         if (username == null || username.isBlank()) throw new BizException("SSO 返回账号为空");
         String uname = username.trim();
+        if (isLocalAdmin(uname)) {
+            return buildLoginResponse(localAdminPrincipal());
+        }
         UserDirectorySpi.UserProfile prof = userDirectory.findByUsername(uname);
         if (prof != null && !prof.enabled()) throw new BizException("账号已停用");
         String nickname = (prof != null && prof.nickname() != null && !prof.nickname().isBlank())
                 ? prof.nickname()
                 : (fallbackNickname == null || fallbackNickname.isBlank() ? uname : fallbackNickname.trim());
-        SysUser local = userMapper.selectOne(new QueryWrapper<SysUser>().eq("username", uname));
-        Long localId = local == null ? 0L : local.getId();
-        Long deptId = local == null ? null : local.getDeptId();
-        LoginPrincipal p = principalOf(localId, uname, nickname, deptId, true);
+        LoginPrincipal p = principalOf(uname, nickname, true);
         return buildLoginResponse(p);
     }
 
@@ -103,23 +101,42 @@ public class AuthService {
     public LoginPrincipal loadPrincipal(String username) {
         if (username == null || username.isBlank()) return null;
         String uname = username.trim();
-        SysUser u = userMapper.selectOne(new QueryWrapper<SysUser>().eq("username", uname));
-        if (u != null) {
-            if (!Constants.STATUS_ENABLED.equals(u.getStatus())) return null;
-            return principalOf(u.getId(), u.getUsername(), u.getNickname(), u.getDeptId(), false);
+        if (isLocalAdmin(uname)) {
+            return localAdminPrincipal();
         }
         UserDirectorySpi.UserProfile prof = userDirectory.findByUsername(uname);
         if (prof != null) {
             if (!prof.enabled()) return null;
-            return principalOf(0L, uname, prof.nickname(), null, false);
+            return principalOf(uname, prof.nickname(), false);
         }
         if (props.getSso().isEnabled()) {
-            return principalOf(0L, uname, uname, null, false);
+            return principalOf(uname, uname, false);
         }
         return null;
     }
 
-    private LoginPrincipal principalOf(Long id, String username, String nickname, Long deptId, boolean throwIfDenied) {
+    private boolean isLocalAdmin(String username) {
+        AdminProperties.Security sec = props.getSecurity();
+        return sec.isLocalAdminEnabled()
+                && sec.getLocalAdminUsername() != null
+                && sec.getLocalAdminUsername().equals(username);
+    }
+
+    private LoginPrincipal localAdminPrincipal() {
+        AdminProperties.Security sec = props.getSecurity();
+        String u = sec.getLocalAdminUsername();
+        String n = sec.getLocalAdminNickname();
+        return new LoginPrincipal(0L, u, (n == null || n.isBlank()) ? u : n, null,
+                Set.of(Constants.ROLE_SUPER_ADMIN), Set.of(Constants.PERM_WILDCARD));
+    }
+
+    private boolean passwordMatches(String raw, String stored) {
+        if (raw == null || stored == null || stored.isEmpty()) return false;
+        if (stored.startsWith("{")) return encoder.matches(raw, stored);
+        return stored.equals(raw);
+    }
+
+    private LoginPrincipal principalOf(String username, String nickname, boolean throwIfDenied) {
         List<Long> roleIds = new ArrayList<>();
         Set<String> roleCodes = new HashSet<>();
         for (SysUserRole ur : userRoleMapper.selectList(new QueryWrapper<SysUserRole>().eq("username", username))) {
@@ -158,7 +175,7 @@ public class AuthService {
                     perms.add(m.getPerms());
             }
         }
-        return new LoginPrincipal(id == null ? 0L : id, username, nickname == null ? username : nickname, deptId, roleCodes, perms);
+        return new LoginPrincipal(0L, username, nickname == null ? username : nickname, null, roleCodes, perms);
     }
 
     /**
@@ -182,10 +199,9 @@ public class AuthService {
         }
         Set<Long> keep = new HashSet<>();
         for (SysMenu m : visible) {
-            if ("F".equals(m.getType())) continue; // 按钮不进树，只进 perms
+            if ("F".equals(m.getType())) continue;
             keep.add(m.getId());
         }
-        // 父目录补全
         for (SysMenu m : visible) {
             Long pid = m.getParentId();
             while (pid != null && pid != 0) {

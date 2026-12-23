@@ -38,25 +38,60 @@ public class InstanceService {
     private final cn.axuu.flowkit.admin.security.DataScopeService dataScope;
     private final cn.axuu.flowkit.admin.model.mapper.BpmHookLogMapper hookLogMapper;
     private final CustomFormService customForms;
+    private final cn.axuu.flowkit.admin.open.AdminOpenController adminOpen;
 
     public InstanceService(List<EngineGateway> gatewayList, ModelService modelService, TaskService taskService,
                            NotifyService notify, BpmInstanceStartLogMapper startLogMapper,
                            cn.axuu.flowkit.admin.security.DataScopeService dataScope,
                            cn.axuu.flowkit.admin.model.mapper.BpmHookLogMapper hookLogMapper,
-                           CustomFormService customForms) {
+                           CustomFormService customForms,
+                           cn.axuu.flowkit.admin.open.AdminOpenController adminOpen) {
         this.gateways = gatewayList.stream().collect(java.util.stream.Collectors.toMap(EngineGateway::engine, g -> g));
         this.modelService = modelService; this.taskService = taskService; this.notify = notify; this.startLogMapper = startLogMapper;
         this.dataScope = dataScope; this.hookLogMapper = hookLogMapper;
         this.customForms = customForms;
+        this.adminOpen = adminOpen;
     }
 
-    /** 工作台发起：引擎变量注入发起人 + 本地归因日志（REST 无认证上下文，startedBy 由此补齐）。CUSTOM 先走适配器 prepare-start。 */
+    /** 工作台发起：若发起的是该引擎绑定的「接入审批流程」，自动转调 POST /api/open/access-applications 写入 open_access_apply 并在审批通过后自动发码；其余走引擎直启 + 本地归因日志。 */
     public JsonNode start(String engine, String definitionId, String businessKey,
                           Map<String, Object> variables, String startUser) {
         BpmDefinitionInfo snap = modelService.snapshotOf(definitionId);
         if (snap == null) throw new BizException("该定义不是 admin 部署的快照");
         Map<String, Object> vars = new LinkedHashMap<>(variables == null ? Map.of() : variables);
         String bk = businessKey;
+
+        String boundAccessKey = adminOpen.boundAccessProcessKey(engine);
+        if (boundAccessKey != null && boundAccessKey.equals(snap.getFlowKey())) {
+            Map<String, Object> req = new LinkedHashMap<>();
+            req.put("systemCode", trimStr(vars.get("systemCode")));
+            req.put("systemName", trimStr(vars.get("systemName")));
+            req.put("clients", splitToList(vars.get("clients")));
+            req.put("actions", splitToList(vars.get("actions")));
+            req.put("reason", trimStr(vars.get("reason")));
+            String owner = trimStr(vars.get("owner"));
+            req.put("owner", owner != null ? owner : startUser);
+            req.put("callbackUrl", trimStr(vars.get("callbackUrl")));
+            req.put("env", trimStr(vars.get("env")));
+            req.put("tenantId", trimStr(vars.get("tenantId")));
+            JsonNode applied = adminOpen.submitAccessApplication(engine, req);
+            String pid = applied == null ? null : applied.path("processInstanceId").asText(null);
+            String applyNo = applied == null ? null : applied.path("applyNo").asText(null);
+            if (applyNo != null && !applyNo.isBlank()) bk = applyNo;
+            if (pid != null) {
+                BpmInstanceStartLog log = new BpmInstanceStartLog();
+                log.setEngine(engine); log.setProcessInstanceId(pid); log.setDefinitionId(definitionId);
+                log.setFlowKey(snap.getFlowKey()); log.setProcessName(snap.getName());
+                log.setBusinessKey(bk); log.setStartUser(startUser);
+                startLogMapper.insert(log);
+            }
+            var out = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+            if (pid != null) out.put("id", pid);
+            if (applyNo != null) out.put("applyNo", applyNo);
+            out.put("status", applied == null ? "PENDING" : applied.path("status").asText("PENDING"));
+            return out;
+        }
+
         if (customForms.isCustom(snap)) {
             CustomFormService.PreparedStart prepared = customForms.prepareStart(snap, startUser, businessKey, vars);
             if (prepared.businessKey() != null && !prepared.businessKey().isBlank()) bk = prepared.businessKey();
@@ -74,6 +109,29 @@ public class InstanceService {
             customForms.afterStart(snap, startUser, bk, pid);
         }
         return inst;
+    }
+
+    private static String trimStr(Object o) {
+        if (o == null) return null;
+        String s = String.valueOf(o).trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    private static List<String> splitToList(Object raw) {
+        if (raw == null) return List.of();
+        List<String> out = new ArrayList<>();
+        if (raw instanceof java.util.Collection<?> col) {
+            for (Object x : col) {
+                String s = trimStr(x);
+                if (s != null) out.add(s);
+            }
+            return out;
+        }
+        for (String part : String.valueOf(raw).split("[,;\\s\\n]+")) {
+            String s = part.trim();
+            if (!s.isEmpty()) out.add(s);
+        }
+        return out;
     }
 
     public Page<BpmInstanceStartLog> mine(String username, int page, int size) {
@@ -336,39 +394,53 @@ public class InstanceService {
         return id != null ? id : inst.path("definitionId").asText(null);
     }
 
-    /** 运行中实例分页（双引擎聚合页）：窗口取数→关键字/数据范围过滤→排序→切片；startUser 从发起归因表补齐。信封 records/total/truncated/window。 */
+    /** 实例列表分页（支持 all / running / finished，含运行中与已完结）：窗口取数→关键字/数据范围过滤→排序→切片；按实例 ID 精确搜索时兜底直查引擎历史。 */
     public Map<String, Object> running(String engine, cn.axuu.flowkit.admin.security.LoginPrincipal p, int page, int size, String keyword) {
-        final int cap = 500; // 同 TaskService：固定窗口（不随页码变，否则合并/过滤后 total 随翻页抖动）；dataScope+关键字过滤都在切片前，引擎 offset 分页会漏行
-        int window = cap + 1; // +1 为截断探测位
+        return running(engine, p, page, size, keyword, "all");
+    }
+
+    public Map<String, Object> running(String engine, cn.axuu.flowkit.admin.security.LoginPrincipal p, int page, int size, String keyword, String status) {
+        final int cap = 500;
+        int window = cap + 1;
         java.util.Set<String> visible = dataScope.visibleStartUsers(p); // null=ALL 不限制
         EngineGateway gw = gateway(engine);
-        JsonNode n = gw.runningInstances(window);
+        String st = (status == null || status.isBlank()) ? "all" : status.trim().toLowerCase();
+        JsonNode n = gw.historicInstances(window, st);
         JsonNode arr = n == null ? null : (n.isArray() ? n : n.path("data"));
         boolean truncated = arr != null && arr.isArray() && arr.size() >= window;
-        String kw = keyword == null || keyword.isBlank() ? null : keyword.toLowerCase();
+        String kwRaw = keyword == null ? null : keyword.trim();
+        String kw = (kwRaw == null || kwRaw.isEmpty()) ? null : kwRaw.toLowerCase();
+        Map<String, String> defNameCache = new java.util.HashMap<>();
+        Set<String> seenIds = new HashSet<>();
         List<Map<String, Object>> out = new ArrayList<>();
         if (arr != null && arr.isArray()) {
             for (JsonNode x : arr) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("processInstanceId", x.path("id").asText(null));
-                m.put("definitionId", instDefinitionId(x));
-                m.put("businessKey", x.path("businessKey").asText(null));
-                m.put("name", x.path("processDefinitionName").asText(x.path("name").asText(null)));
-                m.put("startTime", x.path("startTime").asText(null));
-                m.put("suspended", x.path("isSuspended").asBoolean(x.path("suspended").asBoolean(false)));
-                if (kw != null) { // 后端关键字过滤（流程名/实例ID/业务单号，忽略大小写），与分页协同
-                    String hay = (m.get("name") + " " + m.get("processInstanceId") + " " + m.get("businessKey")).toLowerCase();
-                    if (!hay.contains(kw)) continue;
+                Map<String, Object> m = normalizeInstanceRow(engine, x, defNameCache, visible, kw);
+                if (m != null && seenIds.add(String.valueOf(m.get("processInstanceId")))) {
+                    out.add(m);
                 }
-                BpmInstanceStartLog log = startLogMapper.selectOne(new QueryWrapper<BpmInstanceStartLog>()
-                        .eq("engine", engine).eq("process_instance_id", m.get("processInstanceId")));
-                String su = log == null ? null : log.getStartUser();
-                if (visible != null && (su == null || !visible.contains(su))) continue; // M5c 数据范围过滤
-                m.put("startUser", su);
-                out.add(m);
             }
         }
-        out.sort((a, b) -> String.valueOf(b.get("startTime")).compareTo(String.valueOf(a.get("startTime"))));
+        // 精确按实例 ID 搜索时若不在最近 500 条窗口内，直接按 ID 反查引擎历史表兜底
+        if (kwRaw != null && !kwRaw.isEmpty() && !seenIds.contains(kwRaw)) {
+            try {
+                JsonNode single = gw.historicInstance(kwRaw);
+                if (single != null && !single.isMissingNode() && !single.path("id").isMissingNode()) {
+                    boolean isRunning = single.path("endTime").isNull() || single.path("endTime").asText("").isBlank();
+                    boolean matchStatus = "all".equals(st)
+                            || ("running".equals(st) && isRunning)
+                            || ("finished".equals(st) && !isRunning);
+                    if (matchStatus) {
+                        Map<String, Object> m = normalizeInstanceRow(engine, single, defNameCache, visible, kw);
+                        if (m != null && seenIds.add(String.valueOf(m.get("processInstanceId")))) {
+                            out.add(m);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        out.sort((a, b) -> String.valueOf(b.getOrDefault("startTime", "")).compareTo(String.valueOf(a.getOrDefault("startTime", ""))));
         int from = Math.max(0, (page - 1) * size);
         int to = Math.min(from + size, out.size());
         Map<String, Object> resp = new LinkedHashMap<>();
@@ -377,6 +449,51 @@ public class InstanceService {
         resp.put("truncated", truncated);
         resp.put("window", cap);
         return resp;
+    }
+
+    private Map<String, Object> normalizeInstanceRow(String engine, JsonNode x, Map<String, String> defNameCache,
+                                                     Set<String> visible, String kw) {
+        String pid = x.path("id").asText(null);
+        if (pid == null || pid.isBlank()) return null;
+        String defId = instDefinitionId(x);
+        String endTime = x.path("endTime").isNull() ? null : x.path("endTime").asText(null);
+        boolean isRunning = endTime == null || endTime.isBlank();
+        String state = x.path("state").asText(null);
+        boolean suspended = "SUSPENDED".equalsIgnoreCase(state)
+                || x.path("isSuspended").asBoolean(x.path("suspended").asBoolean(false));
+        BpmInstanceStartLog log = startLogMapper.selectOne(new QueryWrapper<BpmInstanceStartLog>()
+                .eq("engine", engine).eq("process_instance_id", pid));
+        String su = (log != null && log.getStartUser() != null && !log.getStartUser().isBlank())
+                ? log.getStartUser()
+                : (x.path("startUserId").isNull() ? null : x.path("startUserId").asText(null));
+        if (visible != null && (su == null || !visible.contains(su))) return null;
+
+        String name = x.path("processDefinitionName").isNull() ? null : x.path("processDefinitionName").asText(null);
+        if ((name == null || name.isBlank()) && !x.path("name").isNull()) name = x.path("name").asText(null);
+        if ((name == null || name.isBlank()) && log != null) name = log.getProcessName();
+        if ((name == null || name.isBlank()) && defId != null && !defId.isBlank()) {
+            name = defNameCache.computeIfAbsent(defId, id -> {
+                BpmDefinitionInfo snap = modelService.snapshotOf(id);
+                return snap != null && snap.getName() != null ? snap.getName() : "";
+            });
+            if (name.isEmpty()) name = defId.contains(":") ? defId.substring(0, defId.indexOf(':')) : defId;
+        }
+        String bk = x.path("businessKey").isNull() ? null : x.path("businessKey").asText(null);
+        if (kw != null) {
+            String hay = ((name == null ? "" : name) + " " + pid + " " + (bk == null ? "" : bk)).toLowerCase();
+            if (!hay.contains(kw)) return null;
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("processInstanceId", pid);
+        m.put("definitionId", defId);
+        m.put("businessKey", bk);
+        m.put("name", name);
+        m.put("startTime", x.path("startTime").isNull() ? null : x.path("startTime").asText(null));
+        m.put("endTime", endTime);
+        m.put("running", isRunning);
+        m.put("suspended", suspended);
+        m.put("startUser", su);
+        return m;
     }
 
     /** 历史轨迹：活动实例（时间正序）+ 意见 + 运行态标记；两边活动字段同名，注释/评论形态在此归一。 */
@@ -413,21 +530,37 @@ public class InstanceService {
         }
         BpmInstanceStartLog log = startLogMapper.selectOne(new QueryWrapper<BpmInstanceStartLog>()
                 .eq("engine", engine).eq("process_instance_id", processInstanceId));
+        JsonNode hist = inst != null ? null : gw.historicInstance(processInstanceId);
+        String defId = inst != null ? instDefinitionId(inst)
+                : (log != null && log.getDefinitionId() != null ? log.getDefinitionId()
+                : (hist != null ? instDefinitionId(hist) : null));
+        String startUser = (log != null && log.getStartUser() != null) ? log.getStartUser()
+                : (hist != null && !hist.path("startUserId").isNull() ? hist.path("startUserId").asText(null) : null);
+        String procName = (log != null && log.getProcessName() != null) ? log.getProcessName()
+                : (hist != null && !hist.path("processDefinitionName").isNull() ? hist.path("processDefinitionName").asText(null) : null);
+        if ((procName == null || procName.isBlank()) && defId != null) {
+            BpmDefinitionInfo snap = modelService.snapshotOf(defId);
+            if (snap != null) procName = snap.getName();
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("running", inst != null);
-        out.put("definitionId", inst == null ? (log == null ? null : log.getDefinitionId()) : instDefinitionId(inst));
-        out.put("startUser", log == null ? null : log.getStartUser());
-        out.put("processName", log == null ? null : log.getProcessName());
+        out.put("definitionId", defId);
+        out.put("startUser", startUser);
+        out.put("processName", procName);
         out.put("activities", acts);
         out.put("comments", cms);
         return out;
     }
 
-    /** 只读实例变量（详情抽屉）：运行中读 runtime，办结降级 history 由前端决定。 */
+    /** 只读实例变量（详情抽屉）：运行中读 runtime，已完结自动降级读 history。 */
     public JsonNode variables(String engine, String processInstanceId, cn.axuu.flowkit.admin.security.LoginPrincipal p) {
         if (noPid(processInstanceId)) return com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode(); // 独立任务无实例上下文：空变量表，绝不打引擎（M11 办理 500 实证）
         dataScope.assertInstanceVisible(p, engine, processInstanceId);
-        return gateway(engine).instanceVariables(processInstanceId);
+        EngineGateway gw = gateway(engine);
+        if (gw.instance(processInstanceId) == null) {
+            return gw.historyVariables(processInstanceId);
+        }
+        return gw.instanceVariables(processInstanceId);
     }
 
     /** 改流程变量（保存后回读，供表单/调试面板直接展示新值）。 */

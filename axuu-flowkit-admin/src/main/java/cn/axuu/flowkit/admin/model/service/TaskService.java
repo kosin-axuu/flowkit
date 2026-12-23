@@ -107,7 +107,9 @@ public class TaskService {
         // 前加签进行中的父任务隐藏（子任务优先，防绕过）
         out.removeIf(m -> signService.pendingParentIds(String.valueOf(m.get("engine"))).contains(String.valueOf(m.get("taskId"))));
         out.sort(Comparator.comparing(m -> String.valueOf(m.getOrDefault("createTime", "")), Comparator.reverseOrder()));
-        return pageEnvelope(out, page, size, truncated);
+        Map<String, Object> env = pageEnvelope(out, page, size, truncated);
+        enrichProcessNames((List<Map<String, Object>>) env.get("records"));
+        return env;
     }
 
     public Map<String, Object> done(String username, int page, int size) {
@@ -121,7 +123,41 @@ public class TaskService {
         }
         List<Map<String, Object>> out = new ArrayList<>(byKey.values());
         out.sort(Comparator.comparing(m -> String.valueOf(m.getOrDefault("endTime", "")), Comparator.reverseOrder()));
-        return pageEnvelope(out, page, size, truncated);
+        Map<String, Object> env = pageEnvelope(out, page, size, truncated);
+        enrichProcessNames((List<Map<String, Object>>) env.get("records"));
+        return env;
+    }
+
+    private void enrichProcessNames(List<Map<String, Object>> records) {
+        if (records == null || records.isEmpty()) return;
+        Map<String, String> defNameCache = new java.util.HashMap<>();
+        for (Map<String, Object> row : records) {
+            String defId = row.get("processDefinitionId") == null ? null : String.valueOf(row.get("processDefinitionId"));
+            String name = null;
+            if (defId != null && !defId.isBlank()) {
+                name = defNameCache.computeIfAbsent(defId, id -> {
+                    BpmDefinitionInfo snap = modelService.snapshotOf(id);
+                    if (snap != null && snap.getName() != null && !snap.getName().isBlank()) return snap.getName();
+                    return "";
+                });
+                if (name.isEmpty()) name = null;
+            }
+            if (name == null) {
+                String pid = row.get("processInstanceId") == null ? null : String.valueOf(row.get("processInstanceId"));
+                String eng = row.get("engine") == null ? null : String.valueOf(row.get("engine"));
+                if (pid != null && eng != null) {
+                    var log = startLogMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<cn.axuu.flowkit.admin.model.entity.BpmInstanceStartLog>()
+                            .eq("engine", eng).eq("process_instance_id", pid));
+                    if (log != null && log.getProcessName() != null && !log.getProcessName().isBlank()) {
+                        name = log.getProcessName();
+                    }
+                }
+            }
+            if (name == null && defId != null && defId.contains(":")) {
+                name = defId.substring(0, defId.indexOf(':'));
+            }
+            row.put("processName", name);
+        }
     }
 
     public Map<String, Object> started(String username, int page, int size) {

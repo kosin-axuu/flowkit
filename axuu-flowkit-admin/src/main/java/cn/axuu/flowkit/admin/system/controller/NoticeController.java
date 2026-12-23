@@ -28,26 +28,26 @@ public class NoticeController {
                                                     @RequestParam(defaultValue = "1") int page,
                                                     @RequestParam(defaultValue = "10") int size,
                                                     @RequestParam(required = false) Boolean unread) {
-        return ApiResponse.ok(service.mine(p.id(), page, size, unread));
+        return ApiResponse.ok(service.mine(p.username(), page, size, unread));
     }
 
     @GetMapping("/unread-count")
     @PreAuthorize("@perm.has('system:notice:list')")
     public ApiResponse<Long> unreadCount(@AuthenticationPrincipal LoginPrincipal p) {
-        return ApiResponse.ok(service.unreadCount(p.id()));
+        return ApiResponse.ok(service.unreadCount(p.username()));
     }
 
     @PostMapping("/{id}/read")
     @PreAuthorize("@perm.has('system:notice:update')")
     public ApiResponse<Void> read(@AuthenticationPrincipal LoginPrincipal p, @PathVariable Long id) {
-        service.markRead(id, p.id());
+        service.markRead(id, p.username());
         return ApiResponse.ok(null);
     }
 
     @PostMapping("/read-all")
     @PreAuthorize("@perm.has('system:notice:update')")
     public ApiResponse<Void> readAll(@AuthenticationPrincipal LoginPrincipal p) {
-        service.markAllRead(p.id());
+        service.markAllRead(p.username());
         return ApiResponse.ok(null);
     }
 }

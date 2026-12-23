@@ -144,7 +144,7 @@ public class ModelController {
     @GetMapping("/instances/{processInstanceId}/tasks")
     @PreAuthorize("@perm.has('bpm:task:list')")
         public ApiResponse<JsonNode> tasks(@PathVariable String processInstanceId,
-                                       @RequestParam(defaultValue = "flowable") String engine) {
+                                       @RequestParam(defaultValue = "camunda") String engine) {
         return ApiResponse.ok(service.demoTasks(engine, processInstanceId));
 }
 }

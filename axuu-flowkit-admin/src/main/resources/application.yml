@@ -52,6 +52,11 @@ flowkit:
     allow-unassigned-login: ${FLOWKIT_ADMIN_ALLOW_UNASSIGNED_LOGIN:true}
     # allow-unassigned-login=true 时授予的公共基础角色编码（默认 approver：仅可见个人工作台）
     default-role: ${FLOWKIT_ADMIN_DEFAULT_ROLE:approver}
+    # 唯一本地应急超管账号（无 sys_user 表；日常登录由公司 SSO / SsoTicketVerifier 承接）
+    local-admin-enabled: ${FLOWKIT_ADMIN_LOCAL_ENABLED:true}
+    local-admin-username: ${FLOWKIT_ADMIN_LOCAL_USERNAME:admin}
+    local-admin-password: ${FLOWKIT_ADMIN_LOCAL_PASSWORD:{noop}admin123}
+    local-admin-nickname: ${FLOWKIT_ADMIN_LOCAL_NICKNAME:平台管理员}
   sso:
     enabled: false            # true + 注册 SsoTicketVerifier 实现（OIDC/Keycloak 步骤见 README）
     provider: oidc

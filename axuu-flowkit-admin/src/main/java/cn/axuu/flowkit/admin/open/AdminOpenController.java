@@ -75,8 +75,8 @@ public class AdminOpenController {
     @GetMapping("/binding")
     @PreAuthorize("@perm.has('system:access:list')")
     public ApiResponse<JsonNode> binding(
-            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "flowable"))
-            @RequestParam(defaultValue = "flowable") String engine) {
+            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "camunda"))
+            @RequestParam(defaultValue = "camunda") String engine) {
         return ApiResponse.ok(forward(engine, "GET", "/api/open/admin/binding", null, null));
     }
 
@@ -109,8 +109,8 @@ public class AdminOpenController {
     @GetMapping("/applies")
     @PreAuthorize("@perm.has('system:access:list')")
     public ApiResponse<JsonNode> applies(
-            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "flowable"))
-            @RequestParam(defaultValue = "flowable") String engine,
+            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "camunda"))
+            @RequestParam(defaultValue = "camunda") String engine,
             @Parameter(description = "页码（从 1 开始）", example = "1")
             @RequestParam(defaultValue = "1") int page,
             @Parameter(description = "每页条数（最大 200）", example = "10")
@@ -143,8 +143,8 @@ public class AdminOpenController {
     @PostMapping("/applies/{id}/revoke")
     @PreAuthorize("@perm.has('system:access:update')")
     public ApiResponse<Void> revoke(
-            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "flowable"))
-            @RequestParam(defaultValue = "flowable") String engine,
+            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "camunda"))
+            @RequestParam(defaultValue = "camunda") String engine,
             @Parameter(description = "接入申请主键 ID", required = true)
             @PathVariable long id) {
         forward(engine, "POST", "/api/open/admin/applies/" + id + "/revoke", null, null);
@@ -161,8 +161,8 @@ public class AdminOpenController {
     @PostMapping("/applies/{id}/delivered")
     @PreAuthorize("@perm.has('system:access:update')")
     public ApiResponse<Void> delivered(
-            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "flowable"))
-            @RequestParam(defaultValue = "flowable") String engine,
+            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "camunda"))
+            @RequestParam(defaultValue = "camunda") String engine,
             @Parameter(description = "接入申请主键 ID", required = true)
             @PathVariable long id) {
         forward(engine, "POST", "/api/open/admin/applies/" + id + "/delivered", null, null);
@@ -179,8 +179,8 @@ public class AdminOpenController {
     @PostMapping("/applies/{id}/retry-callback")
     @PreAuthorize("@perm.has('system:access:update')")
     public ApiResponse<Void> retryApplyCallback(
-            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "flowable"))
-            @RequestParam(defaultValue = "flowable") String engine,
+            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "camunda"))
+            @RequestParam(defaultValue = "camunda") String engine,
             @Parameter(description = "接入申请主键 ID", required = true)
             @PathVariable long id) {
         forward(engine, "POST", "/api/open/admin/applies/" + id + "/retry-callback", null, null);
@@ -201,8 +201,8 @@ public class AdminOpenController {
     @GetMapping("/audits")
     @PreAuthorize("@perm.has('system:audit:list')")
     public ApiResponse<JsonNode> audits(
-            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "flowable"))
-            @RequestParam(defaultValue = "flowable") String engine,
+            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "camunda"))
+            @RequestParam(defaultValue = "camunda") String engine,
             @Parameter(description = "页码（从 1 开始）", example = "1")
             @RequestParam(defaultValue = "1") int page,
             @Parameter(description = "每页条数（最大 200）", example = "15")
@@ -235,8 +235,8 @@ public class AdminOpenController {
     @GetMapping("/instances")
     @PreAuthorize("@perm.has('system:audit:list')")
     public ApiResponse<JsonNode> instances(
-            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "flowable"))
-            @RequestParam(defaultValue = "flowable") String engine,
+            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "camunda"))
+            @RequestParam(defaultValue = "camunda") String engine,
             @Parameter(description = "页码（从 1 开始）", example = "1")
             @RequestParam(defaultValue = "1") int page,
             @Parameter(description = "每页条数（最大 200）", example = "15")
@@ -272,8 +272,8 @@ public class AdminOpenController {
     @PostMapping("/instances/{id}/retry-callback")
     @PreAuthorize("@perm.has('system:access:update')")
     public ApiResponse<Void> retryInstanceCallback(
-            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "flowable"))
-            @RequestParam(defaultValue = "flowable") String engine,
+            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "camunda"))
+            @RequestParam(defaultValue = "camunda") String engine,
             @Parameter(description = "业务实例台账主键 ID", required = true)
             @PathVariable long id) {
         forward(engine, "POST", "/api/open/admin/instances/" + id + "/retry-callback", null, null);
@@ -291,8 +291,8 @@ public class AdminOpenController {
     @PostMapping("/instances/{processInstanceId}/cancel")
     @PreAuthorize("@perm.has('system:access:update')")
     public ApiResponse<Void> cancel(
-            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "flowable"))
-            @RequestParam(defaultValue = "flowable") String engine,
+            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "camunda"))
+            @RequestParam(defaultValue = "camunda") String engine,
             @Parameter(description = "在途流程实例 ID", required = true)
             @PathVariable String processInstanceId,
             @RequestBody(required = false) CancelInstanceReq body) {
@@ -310,8 +310,8 @@ public class AdminOpenController {
     @GetMapping("/scopes")
     @PreAuthorize("@perm.has('system:access:list')")
     public ApiResponse<JsonNode> scopes(
-            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "flowable"))
-            @RequestParam(defaultValue = "flowable") String engine) {
+            @Parameter(description = "目标引擎", schema = @Schema(allowableValues = {"flowable", "camunda"}, defaultValue = "camunda"))
+            @RequestParam(defaultValue = "camunda") String engine) {
         return ApiResponse.ok(forward(engine, "GET", "/api/open/admin/scopes", null, null));
     }
 
@@ -325,7 +325,7 @@ public class AdminOpenController {
     @JsonIgnoreProperties(ignoreUnknown = true)
     @Schema(name = "AdminOpenSaveBindingReq", description = "保存接入审批流程绑定请求体")
     public record SaveBindingReq(
-            @Schema(description = "目标引擎（默认 flowable）", allowableValues = {"flowable", "camunda"}, defaultValue = "flowable", example = "flowable")
+            @Schema(description = "目标引擎（默认 flowable）", allowableValues = {"flowable", "camunda"}, defaultValue = "camunda", example = "flowable")
             String engine,
             @Schema(description = "已部署且激活的接入审批流程 key（末节点须写入 approved=true/false）", example = "open_access_approval", requiredMode = Schema.RequiredMode.REQUIRED)
             String processKey,
@@ -343,6 +343,51 @@ public class AdminOpenController {
     public record CancelInstanceReq(
             @Schema(description = "作废原因（选填，默认「管理员撤销」）", example = "业务单据作废，管理员强制终止")
             String reason) {
+    }
+
+    /** 供内部服务查询指定引擎当前绑定的接入审批流程 key；未配置或连接失败返回 {@code null}。 */
+    public String boundAccessProcessKey(String engine) {
+        try {
+            JsonNode d = forward(engine, "GET", "/api/open/admin/binding", null, null);
+            if (d == null || d.isNull()) return null;
+            String pk = d.path("processKey").asText(null);
+            return (pk == null || pk.isBlank()) ? null : pk.trim();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /** 供管理台工作台发起「接入审批流」时直调目标引擎 {@code POST /api/open/access-applications}，确保落库 open_access_apply 并自动发码。 */
+    public JsonNode submitAccessApplication(String engine, Map<String, Object> body) {
+        String root = switch (engine == null ? "" : engine.trim().toLowerCase()) {
+            case "camunda" -> camundaRoot;
+            case "flowable" -> flowableRoot;
+            default -> throw new BizException("未知引擎: " + engine + "（仅支持 camunda / flowable）");
+        };
+        try {
+            JsonNode resp = http.post()
+                    .uri(root + "/api/open/access-applications")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(json.writeValueAsString(body))
+                    .retrieve().body(JsonNode.class);
+            if (resp == null) throw new BizException("引擎未返回申请结果");
+            if (!resp.path("ok").asBoolean(true)) {
+                throw new BizException(resp.path("error").asText("提交接入申请失败"));
+            }
+            return resp.get("data");
+        } catch (RestClientResponseException e) {
+            String msg = e.getResponseBodyAsString();
+            try {
+                JsonNode err = json.readTree(msg);
+                if (err.hasNonNull("error")) throw new BizException(err.get("error").asText());
+            } catch (BizException be) { throw be; }
+            catch (Exception ignored) {}
+            throw new BizException("提交接入申请失败 (" + e.getStatusCode().value() + "): " + msg);
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BizException("无法连接引擎 " + engine + " (" + root + "): " + e.getMessage());
+        }
     }
 
     private JsonNode forward(String engine, String method, String path, Map<String, Object> query, Object body) {

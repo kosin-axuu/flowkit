@@ -1,32 +1,4 @@
 import http from './http'
-import {seal} from '@/utils/rsa'
-
-// ---- 用户 ----
-export const userPage = (params: any) => http.get('/system/users', {params}) as Promise<any>
-export const userDetail = (id: number) => http.get('/system/users/' + id) as Promise<any>
-export const userCreate = async (data: any) =>
-    http.post('/system/users', data?.password ? {...data, password: await seal(data.password)} : data) as Promise<any>
-export const userUpdate = async (id: number, data: any) =>
-    http.put('/system/users/' + id, data?.password ? {
-        ...data,
-        password: await seal(data.password)
-    } : data) as Promise<any>
-export const userDelete = (id: number) => http.delete('/system/users/' + id) as Promise<any>
-export const userResetPwd = async (id: number, newPassword: string) =>
-    http.put('/system/users/' + id + '/password', {newPassword: await seal(newPassword)}) as Promise<any>
-
-// ---- 部门 ----
-export const deptTree = () => http.get('/system/depts/tree') as Promise<any>
-export const deptCreate = (data: any) => http.post('/system/depts', data) as Promise<any>
-export const deptUpdate = (id: number, data: any) => http.put('/system/depts/' + id, data) as Promise<any>
-export const deptDelete = (id: number) => http.delete('/system/depts/' + id) as Promise<any>
-
-// ---- 岗位 ----
-export const postPage = (params: any) => http.get('/system/posts', {params}) as Promise<any>
-export const postAll = () => http.get('/system/posts/all') as Promise<any>
-export const postCreate = (data: any) => http.post('/system/posts', data) as Promise<any>
-export const postUpdate = (id: number, data: any) => http.put('/system/posts/' + id, data) as Promise<any>
-export const postDelete = (id: number) => http.delete('/system/posts/' + id) as Promise<any>
 
 // ---- 角色 ----
 export const rolePage = (params: any) => http.get('/system/roles', {params}) as Promise<any>
