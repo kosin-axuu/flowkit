@@ -84,10 +84,16 @@ public abstract class AbstractWorkflowHandler<T> {
 
     // ==================== 固化模板方法：发起 ====================
 
+    /**
+     * 快捷发起流程实例（使用默认回调地址与幂等键）。
+     */
     public final WorkflowExecutionResult start(T biz, String operator) {
         return start(StartContext.of(biz, operator));
     }
 
+    /**
+     * 标准流程发起模板：加锁 → {@link #beforeStart} → 组装变量/处理人 → 调引擎发起 → {@link #afterStart} → 失败补偿 {@link #onStartError} → 解锁。
+     */
     public final WorkflowExecutionResult start(StartContext<T> ctx) {
         Objects.requireNonNull(ctx, "StartContext 不能为空");
         T biz = Objects.requireNonNull(ctx.business(), "business 不能为空");
@@ -138,22 +144,27 @@ public abstract class AbstractWorkflowHandler<T> {
 
     // ==================== 固化模板方法：审批办理 ====================
 
+    /** 快捷审批通过（自动注入 {@code approved=true}）。 */
     public final void approve(String taskId, String operator, String message) {
         approve(CompleteContext.of(taskId, operator, message));
     }
 
+    /** 审批通过（自动注入 {@code approved=true}，支持节点前置校验、动态指定下一节点处理人与抄送）。 */
     public final void approve(CompleteContext ctx) {
         completeWithDecision(ctx, Boolean.TRUE);
     }
 
+    /** 快捷审批驳回（自动注入 {@code approved=false}）。 */
     public final void reject(String taskId, String operator, String message) {
         reject(CompleteContext.of(taskId, operator, message));
     }
 
+    /** 审批驳回（自动注入 {@code approved=false}）。 */
     public final void reject(CompleteContext ctx) {
         completeWithDecision(ctx, Boolean.FALSE);
     }
 
+    /** 通用任务办理（不强制写入 {@code approved} 变量，适用于填报/确认类节点）。 */
     public final void complete(CompleteContext ctx) {
         completeWithDecision(ctx, null);
     }

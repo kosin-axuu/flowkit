@@ -1,6 +1,7 @@
 package cn.axuu.flowkit.admin.model.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
@@ -20,6 +21,10 @@ public class BpmInstanceStartLog {
     public String startUser;
     public LocalDateTime createdAt;
 
+    /** 动态查询自引擎历史表的实例状态：RUNNING（运行中）/ COMPLETED（已完结）/ CANCELLED（已撤销）。 */
+    @TableField(exist = false)
+    public String status;
+
     public Long getId() { return id; }
     public void setId(Long v) { id = v; }
     public String getEngine() { return engine; }
@@ -38,4 +43,6 @@ public class BpmInstanceStartLog {
     public void setStartUser(String v) { startUser = v; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime v) { createdAt = v; }
+    public String getStatus() { return status; }
+    public void setStatus(String v) { status = v; }
 }

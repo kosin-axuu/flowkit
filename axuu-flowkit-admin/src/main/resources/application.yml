@@ -57,6 +57,16 @@ flowkit:
     local-admin-username: ${FLOWKIT_ADMIN_LOCAL_USERNAME:admin}
     local-admin-password: ${FLOWKIT_ADMIN_LOCAL_PASSWORD:{noop}admin123}
     local-admin-nickname: ${FLOWKIT_ADMIN_LOCAL_NICKNAME:平台管理员}
+    # 可选：本地开发/演示普通账号列表（不落库，生产接公司 SSO 时留空；角色优先级：角色管理授权表 > 此处 roles > default-role）
+    local-users:
+      - username: zhangsan
+        password: "{noop}123456"
+        nickname: 张三
+        roles: [approver]
+      - username: lisi
+        password: "{noop}123456"
+        nickname: 李四
+        roles: [approver]
   sso:
     enabled: false            # true + 注册 SsoTicketVerifier 实现（OIDC/Keycloak 步骤见 README）
     provider: oidc

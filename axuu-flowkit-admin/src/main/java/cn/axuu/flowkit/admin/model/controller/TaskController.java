@@ -37,7 +37,7 @@ public class TaskController {
     public ApiResponse<Map<String, Object>> todo(@AuthenticationPrincipal LoginPrincipal p,
                                                  @RequestParam(defaultValue = "1") int page,
                                                  @RequestParam(defaultValue = "10") int size) {
-        return ApiResponse.ok(service.todo(p.username(), service.groupsFor(p.roleCodes(), p.deptId()), page, size));
+        return ApiResponse.ok(service.todo(p.username(), service.groupsFor(p.roleCodes(), p.deptId()), p.superAdmin(), page, size));
     }
 
     @GetMapping("/done")

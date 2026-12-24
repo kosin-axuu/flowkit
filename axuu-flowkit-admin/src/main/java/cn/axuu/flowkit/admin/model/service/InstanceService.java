@@ -148,9 +148,44 @@ public class InstanceService {
         return out;
     }
 
+    /**
+     * 查询当前用户发起的流程分页列表，并实时回填各实例在引擎侧的运行状态（RUNNING / COMPLETED / CANCELLED）。
+     */
     public Page<BpmInstanceStartLog> mine(String username, int page, int size) {
-        return startLogMapper.selectPage(new Page<>(page, size),
+        Page<BpmInstanceStartLog> p = startLogMapper.selectPage(new Page<>(page, size),
                 new QueryWrapper<BpmInstanceStartLog>().eq("start_user", username).orderByDesc("id"));
+        if (p.getRecords() != null) {
+            for (BpmInstanceStartLog row : p.getRecords()) {
+                row.setStatus(queryInstanceStatus(row.getEngine(), row.getProcessInstanceId()));
+            }
+        }
+        return p;
+    }
+
+    private String queryInstanceStatus(String engine, String pid) {
+        if (engine == null || pid == null || pid.isBlank()) return "UNKNOWN";
+        EngineGateway gw = gateways.get(engine);
+        if (gw == null) return "UNKNOWN";
+        try {
+            return resolveInstanceStatus(gw.historicInstance(pid));
+        } catch (Exception ignored) {
+            return "UNKNOWN";
+        }
+    }
+
+    /** 统一归一 Camunda / Flowable 历史实例状态：RUNNING（运行中）、CANCELLED（已撤销）、COMPLETED（已完结）。 */
+    private static String resolveInstanceStatus(JsonNode hist) {
+        if (hist == null || hist.isNull() || hist.isMissingNode()) return "UNKNOWN";
+        String endTime = hist.path("endTime").isNull() ? null : hist.path("endTime").asText(null);
+        if (endTime == null || endTime.isBlank()) return "RUNNING";
+        String state = hist.path("state").isNull() ? "" : hist.path("state").asText("");
+        String deleteReason = hist.path("deleteReason").isNull() ? "" : hist.path("deleteReason").asText("");
+        if ("EXTERNALLY_TERMINATED".equalsIgnoreCase(state)
+                || "INTERNALLY_TERMINATED".equalsIgnoreCase(state)
+                || !deleteReason.isBlank()) {
+            return "CANCELLED";
+        }
+        return "COMPLETED";
     }
 
     /**
@@ -308,11 +343,14 @@ public class InstanceService {
     }
 
     /**
-     * 撤销：发起人终止在途实例（原因留痕走站内信 + 引擎历史删除记录）。
+     * 撤销：发起人终止在途实例（先校验实例仍在运行，避免对已办结/已撤销实例调用引擎返回 404；原因留痕走站内信 + 引擎历史删除记录）。
      */
     public void cancel(String engine, String processInstanceId, String reason, cn.axuu.flowkit.admin.security.LoginPrincipal p) {
         String username = p.username();
         EngineGateway gw = gateway(engine);
+        if (gw.instance(processInstanceId) == null) {
+            throw new BizException("该流程实例已办结或已撤销，无需重复撤销");
+        }
         try {
             List<Map<String, Object>> open = tasksNow(gw, processInstanceId);
             for (Map<String, Object> o : open) {
@@ -437,6 +475,7 @@ public class InstanceService {
         final int cap = 500;
         int window = cap + 1;
         java.util.Set<String> visible = dataScope.visibleStartUsers(p); // null=ALL 不限制
+        java.util.Set<String> participatedPids = visible == null ? null : dataScope.participatedInstanceIds(p, engine);
         EngineGateway gw = gateway(engine);
         String st = (status == null || status.isBlank()) ? "all" : status.trim().toLowerCase();
         JsonNode n = gw.historicInstances(window, st);
@@ -449,7 +488,7 @@ public class InstanceService {
         List<Map<String, Object>> out = new ArrayList<>();
         if (arr != null && arr.isArray()) {
             for (JsonNode x : arr) {
-                Map<String, Object> m = normalizeInstanceRow(engine, x, defNameCache, visible, kw);
+                Map<String, Object> m = normalizeInstanceRow(engine, x, defNameCache, visible, participatedPids, kw);
                 if (m != null && seenIds.add(String.valueOf(m.get("processInstanceId")))) {
                     out.add(m);
                 }
@@ -465,7 +504,7 @@ public class InstanceService {
                             || ("running".equals(st) && isRunning)
                             || ("finished".equals(st) && !isRunning);
                     if (matchStatus) {
-                        Map<String, Object> m = normalizeInstanceRow(engine, single, defNameCache, visible, kw);
+                        Map<String, Object> m = normalizeInstanceRow(engine, single, defNameCache, visible, participatedPids, kw);
                         if (m != null && seenIds.add(String.valueOf(m.get("processInstanceId")))) {
                             out.add(m);
                         }
@@ -486,7 +525,7 @@ public class InstanceService {
     }
 
     private Map<String, Object> normalizeInstanceRow(String engine, JsonNode x, Map<String, String> defNameCache,
-                                                     Set<String> visible, String kw) {
+                                                     Set<String> visible, Set<String> participatedPids, String kw) {
         String pid = x.path("id").asText(null);
         if (pid == null || pid.isBlank()) return null;
         String defId = instDefinitionId(x);
@@ -500,7 +539,11 @@ public class InstanceService {
         String su = (log != null && log.getStartUser() != null && !log.getStartUser().isBlank())
                 ? log.getStartUser()
                 : (x.path("startUserId").isNull() ? null : x.path("startUserId").asText(null));
-        if (visible != null && (su == null || !visible.contains(su))) return null;
+        if (visible != null) {
+            boolean isInitiator = su != null && visible.contains(su);
+            boolean isParticipant = participatedPids != null && participatedPids.contains(pid);
+            if (!isInitiator && !isParticipant) return null;
+        }
 
         String name = x.path("processDefinitionName").isNull() ? null : x.path("processDefinitionName").asText(null);
         if ((name == null || name.isBlank()) && !x.path("name").isNull()) name = x.path("name").asText(null);
@@ -525,6 +568,7 @@ public class InstanceService {
         m.put("startTime", x.path("startTime").isNull() ? null : x.path("startTime").asText(null));
         m.put("endTime", endTime);
         m.put("running", isRunning);
+        m.put("status", resolveInstanceStatus(x));
         m.put("suspended", suspended);
         m.put("startUser", su);
         return m;

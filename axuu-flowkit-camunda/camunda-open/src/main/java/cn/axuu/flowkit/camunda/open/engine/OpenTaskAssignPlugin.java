@@ -21,10 +21,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Camunda 全局 UserTask 创建监听插件：
+ * Camunda 全局 UserTask 生命周期监听插件（挂接在 BPMN 解析阶段，覆盖所有部署流程的每个 UserTask）：
  * <ol>
- *   <li>支持上一节点审批通过后动态指定下一节点处理人（{@code nextAssignees} 一次性变量与 {@code nextNodeAssignees} 节点覆盖）；</li>
- *   <li>支持启动入参 {@code nodeAssignees} 自动按节点 key 回填处理人（即使 BPMN 未手写 EL 表达式亦可生效）。</li>
+ *   <li><b>动态派单（CREATE）</b>：优先应用上一节点办理时指定的 {@code nextAssignees}，其次按启动入参 {@code nodeAssignees} 自动回填处理人；</li>
+ *   <li><b>节点到达感知（CREATE）</b>：对配置了 {@code callbackUrl} 的开放实例，异步推送 {@code event="task.created"} 通知业务方；</li>
+ *   <li><b>办理前同步门禁（COMPLETE）</b>：无论是业务端 SDK 还是 Admin 后台点击办理，均在事务提交前同步请求 {@code event="task.before_complete"}，业务方返回拒绝即回滚事务并停留在当前节点。</li>
  * </ol>
  * <p>
  * 引擎将处理人及候选组视为业务方传入的不透明标识，不做额外人员在职校验或外部组织拦截。
@@ -60,6 +61,9 @@ public class OpenTaskAssignPlugin extends AbstractProcessEnginePlugin {
         });
     }
 
+    /**
+     * 任务创建回调：先完成动态处理人回填，再异步推送 {@code task.created} 节点到达事件（不阻塞引擎事务）。
+     */
     void onTaskCreate(DelegateTask task) {
         String taskKey = task.getTaskDefinitionKey();
         if (taskKey == null || taskKey.isBlank()) return;
@@ -72,18 +76,14 @@ public class OpenTaskAssignPlugin extends AbstractProcessEnginePlugin {
             clearExistingAssignees(task);
             applyTokens(task, nextTokens);
         } else {
-            // 2. 按 nodeAssignees[taskDefinitionKey] 覆盖或兜底填充
-            Object mapRaw = task.getVariable(VAR_NODE_ASSIGNEES);
-            if (mapRaw instanceof Map<?, ?> nodeMap && nodeMap.containsKey(taskKey)) {
-                boolean forceOverride = consumeOverrideKey(task, taskKey);
-                boolean empty = (task.getAssignee() == null || task.getAssignee().isBlank())
-                        && (task.getCandidates() == null || task.getCandidates().isEmpty());
-                if (forceOverride || empty) {
-                    List<String> tokens = extractTokens(nodeMap.get(taskKey));
-                    if (!tokens.isEmpty()) {
-                        if (forceOverride) clearExistingAssignees(task);
-                        applyTokens(task, tokens);
-                    }
+            // 2. 按 nodeAssignees[taskDefinitionKey] 覆盖回填（支持 Map 或 REST 传入的 JSON 字符串）
+            Map<?, ?> nodeMap = parseNodeAssignees(task.getVariable(VAR_NODE_ASSIGNEES));
+            if (nodeMap != null && nodeMap.containsKey(taskKey)) {
+                consumeOverrideKey(task, taskKey);
+                List<String> tokens = extractTokens(nodeMap.get(taskKey));
+                if (!tokens.isEmpty()) {
+                    clearExistingAssignees(task);
+                    applyTokens(task, tokens);
                 }
             }
         }
@@ -116,6 +116,9 @@ public class OpenTaskAssignPlugin extends AbstractProcessEnginePlugin {
         }
     }
 
+    /**
+     * 任务办理前同步门禁回调：在引擎提交完成事务前同步请求业务方 {@code task.before_complete}，拒绝则抛出 {@code BizException} 回滚。
+     */
     void onTaskComplete(DelegateTask task) {
         String callbackUrl = strVar(task, OpenTaskHookService.VAR_CALLBACK_URL);
         if (callbackUrl == null) return;
@@ -144,6 +147,37 @@ public class OpenTaskAssignPlugin extends AbstractProcessEnginePlugin {
         if (v == null) return null;
         String s = String.valueOf(v).trim();
         return s.isEmpty() ? null : s;
+    }
+
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    /**
+     * 解析 {@code nodeAssignees} 变量：兼容原生 {@link Map}、REST 传入的 JSON 字符串（{@code {"node":"user"}}）以及历史 {@code Map.toString()} 格式。
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<?, ?> parseNodeAssignees(Object raw) {
+        if (raw == null) return null;
+        if (raw instanceof Map<?, ?> m) return m;
+        String s = String.valueOf(raw).trim();
+        if (s.isEmpty() || !s.startsWith("{")) return null;
+        try {
+            return JSON.readValue(s, Map.class);
+        } catch (Exception ignored) {
+            // 兜底解析历史遗留的 Java Map.toString() 格式：{k1=v1, k2=v2}
+            if (s.endsWith("}")) {
+                Map<String, String> out = new java.util.LinkedHashMap<>();
+                for (String pair : s.substring(1, s.length() - 1).split(",")) {
+                    int eq = pair.indexOf('=');
+                    if (eq > 0) {
+                        String k = pair.substring(0, eq).trim();
+                        String v = pair.substring(eq + 1).trim();
+                        if (!k.isEmpty() && !v.isEmpty()) out.put(k, v);
+                    }
+                }
+                return out.isEmpty() ? null : out;
+            }
+            return null;
+        }
     }
 
     public static List<String> extractTokens(Object raw) {

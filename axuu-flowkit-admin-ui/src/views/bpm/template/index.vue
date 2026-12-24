@@ -53,12 +53,18 @@
           <el-input v-model="form.name"/>
         </el-form-item>
         <el-form-item label="图标">
-          <el-select v-model="form.icon" filterable style="width:100%">
-            <el-option v-for="i in iconPool" :key="i" :label="i" :value="i">
-              <el-icon style="vertical-align:middle">
-                <component :is="i"/>
+          <el-select v-model="form.icon" filterable placeholder="搜索图标（支持中英文）" style="width:100%">
+            <template #prefix>
+              <el-icon v-if="form.icon">
+                <component :is="form.icon"/>
               </el-icon>
-              {{ i }}
+            </template>
+            <el-option v-for="i in iconPool" :key="i.name" :label="`${i.label} (${i.name})`" :value="i.name">
+              <span style="display:inline-flex;align-items:center;gap:8px">
+                <el-icon><component :is="i.name"/></el-icon>
+                <span>{{ i.label }}</span>
+                <span style="color:var(--color-muted-soft);font-size:12px">{{ i.name }}</span>
+              </span>
             </el-option>
           </el-select>
         </el-form-item>
@@ -185,7 +191,84 @@ const userNodes = ref<Array<{ id: string; name: string }>>([])
 const nodeAssigneeMap = reactive<Record<string, string>>({})
 const businessKey = ref('');
 const starting = ref(false)
-const iconPool = ['Document', 'Suitcase', 'Box', 'Files', 'Promotion', 'Money', 'Tickets', 'Flag', 'Coffee', 'Bicycle']
+const iconPool: Array<{ name: string; label: string }> = [
+  // 审批 / 单据 / 档案
+  {name: 'Document', label: '通用文档'},
+  {name: 'DocumentChecked', label: '审批通过'},
+  {name: 'DocumentAdd', label: '新建申请'},
+  {name: 'DocumentCopy', label: '单据抄送'},
+  {name: 'Files', label: '档案文件'},
+  {name: 'Folder', label: '项目文件夹'},
+  {name: 'FolderOpened', label: '归档目录'},
+  {name: 'Notebook', label: '工作记录'},
+  {name: 'Memo', label: '备忘录'},
+  {name: 'Reading', label: '制度培训'},
+  {name: 'Tickets', label: '工单票据'},
+  {name: 'Ticket', label: '凭证单'},
+  {name: 'Postcard', label: '证件卡片'},
+  {name: 'Stamp', label: '用印盖章'},
+  {name: 'Collection', label: '台账合集'},
+  {name: 'Management', label: '综合管理'},
+  {name: 'List', label: '清单明细'},
+  {name: 'CircleCheck', label: '核验确认'},
+  {name: 'Finished', label: '办结归档'},
+  // 财务 / 采购 / 资产
+  {name: 'Money', label: '费用报销'},
+  {name: 'Wallet', label: '资金付款'},
+  {name: 'CreditCard', label: '对公结算'},
+  {name: 'Coin', label: '预算经费'},
+  {name: 'Discount', label: '折扣调价'},
+  {name: 'PriceTag', label: '报价定价'},
+  {name: 'ShoppingCart', label: '物资采购'},
+  {name: 'ShoppingBag', label: '办公申领'},
+  {name: 'Goods', label: '商品货品'},
+  {name: 'Box', label: '仓储入库'},
+  {name: 'Sell', label: '销售合同'},
+  // 行政 / 考勤 / 人事 / 差旅
+  {name: 'Calendar', label: '请假考勤'},
+  {name: 'Clock', label: '加班补卡'},
+  {name: 'AlarmClock', label: '超时提醒'},
+  {name: 'Timer', label: '限时办理'},
+  {name: 'Suitcase', label: '出差申请'},
+  {name: 'Briefcase', label: '公干外勤'},
+  {name: 'OfficeBuilding', label: '公司办公'},
+  {name: 'House', label: '场地宿舍'},
+  {name: 'Shop', label: '门店网点'},
+  {name: 'Van', label: '用车物流'},
+  {name: 'Ship', label: '航运调拨'},
+  {name: 'Bicycle', label: '短途出行'},
+  {name: 'Location', label: '外勤定位'},
+  {name: 'Coffee', label: '团建接待'},
+  {name: 'User', label: '员工入转调离'},
+  {name: 'UserFilled', label: '人员审批'},
+  {name: 'Avatar', label: '负责人'},
+  {name: 'Service', label: '客服支持'},
+  // 项目 / 经营 / 报表 / 运营
+  {name: 'Promotion', label: '项目立项'},
+  {name: 'Flag', label: '里程碑'},
+  {name: 'TrendCharts', label: '经营指标'},
+  {name: 'DataAnalysis', label: '数据分析'},
+  {name: 'PieChart', label: '占比统计'},
+  {name: 'Histogram', label: '业绩考核'},
+  {name: 'Odometer', label: '监控看板'},
+  {name: 'Trophy', label: '评优奖励'},
+  {name: 'Medal', label: '荣誉资质'},
+  {name: 'Star', label: '重点关注'},
+  // IT / 运维 / 安全 / 沟通
+  {name: 'Key', label: '权限申请'},
+  {name: 'Lock', label: '安全风控'},
+  {name: 'Warning', label: '应急熔断'},
+  {name: 'Setting', label: '配置变更'},
+  {name: 'Tools', label: '运维工单'},
+  {name: 'Cpu', label: '算力资源'},
+  {name: 'Monitor', label: '设备领用'},
+  {name: 'Connection', label: '系统接入'},
+  {name: 'Link', label: '外部集成'},
+  {name: 'Bell', label: '通知公告'},
+  {name: 'Message', label: '邮件审批'},
+  {name: 'ChatDotRound', label: '会签讨论'},
+  {name: 'Printer', label: '打印用纸'}
+]
 const verMap = ref<Record<string, number>>({})
 
 function verOf(t: any) {

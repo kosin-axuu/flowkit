@@ -33,23 +33,30 @@ import java.util.concurrent.Executors;
 public class OpenTaskHookService {
     private static final Logger log = LoggerFactory.getLogger(OpenTaskHookService.class);
 
+    /** 流程变量键：实例级/授权级回调地址（为空时不触发节点回调与门禁） */
     public static final String VAR_CALLBACK_URL = "_flowkit_callback_url";
+    /** 流程变量键：开放接口发起时记录的流程定义 key */
     public static final String VAR_PROCESS_KEY = "_flowkit_process_key";
+    /** 流程变量键：开放接口发起时记录的业务单号 */
     public static final String VAR_BUSINESS_KEY = "_flowkit_business_key";
 
     private final ObjectMapper json;
     private final HttpClient http;
     private final ExecutorService asyncPool;
 
+    /** 是否开启任务创建到达节点时的异步回调（event=task.created），默认开启 */
     @Value("${flowkit.open.task-created-callback-enabled:true}")
     private boolean taskCreatedEnabled = true;
 
+    /** 是否开启任务办理前的同步业务门禁校验（event=task.before_complete），默认开启 */
     @Value("${flowkit.open.task-guard-enabled:true}")
     private boolean taskGuardEnabled = true;
 
+    /** 业务门禁服务不可达或超时时的兜底策略：false=默认拦截防绕过，true=放行并记警告 */
     @Value("${flowkit.open.task-guard-fail-open:false}")
     private boolean taskGuardFailOpen = false;
 
+    /** 同步门禁 HTTP 请求超时时间（毫秒），默认 5000ms */
     @Value("${flowkit.open.task-guard-timeout-ms:5000}")
     private long taskGuardTimeoutMs = 5000L;
 

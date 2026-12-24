@@ -8,8 +8,8 @@
     <div class="toolbar">
       <el-input v-model="q.keyword" placeholder="名称/标识" clearable style="width:180px" @keyup.enter="load(1)"/>
       <el-select v-model="q.engine" placeholder="引擎" clearable style="width:120px">
-        <el-option label="Flowable" value="flowable"/>
         <el-option label="Camunda" value="camunda"/>
+        <el-option label="Flowable" value="flowable"/>
       </el-select>
       <el-select v-model="q.status" placeholder="状态" clearable style="width:120px">
         <el-option label="草稿" value="DRAFT"/>
@@ -77,8 +77,8 @@
         </el-form-item>
         <el-form-item label="引擎" required>
           <el-radio-group v-model="form.engine" :disabled="!!form.id" @change="onFormEngineChange">
-            <el-radio-button value="flowable">Flowable</el-radio-button>
             <el-radio-button value="camunda">Camunda</el-radio-button>
+            <el-radio-button value="flowable">Flowable</el-radio-button>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="所属租户">
@@ -137,8 +137,8 @@
       <el-form label-width="90px" size="small" style="margin-top:12px">
         <el-form-item label="引擎">
           <el-select v-model="imp.engine" placeholder="自动识别（按命名空间）" clearable style="width:100%">
-            <el-option label="Flowable" value="flowable"/>
             <el-option label="Camunda" value="camunda"/>
+            <el-option label="Flowable" value="flowable"/>
           </el-select>
         </el-form-item>
         <el-form-item label="标识覆写">

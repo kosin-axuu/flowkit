@@ -6,8 +6,8 @@
         /api/open/**</p>
     </div>
     <el-radio-group v-if="tab === 'access'" v-model="engine" @change="onEngineChange">
-      <el-radio-button value="flowable">Flowable (10082)</el-radio-button>
       <el-radio-button value="camunda">Camunda (10081)</el-radio-button>
+      <el-radio-button value="flowable">Flowable (10082)</el-radio-button>
     </el-radio-group>
   </div>
 

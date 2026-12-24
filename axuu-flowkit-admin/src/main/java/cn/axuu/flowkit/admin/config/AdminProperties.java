@@ -202,6 +202,80 @@ public class AdminProperties {
         private String localAdminUsername = "admin";
         private String localAdminPassword = "{noop}admin123";
         private String localAdminNickname = "平台管理员";
+        /**
+         * 可选：额外本地测试/演示普通账号列表（不落库，生产接入公司 SSO 时留空）。
+         * 角色优先级：sys_user_role 表分配角色 > 此处配置的 roles > default-role。
+         */
+        private java.util.List<LocalUser> localUsers = new java.util.ArrayList<>();
+
+        public java.util.List<LocalUser> getLocalUsers() {
+            return localUsers;
+        }
+
+        public void setLocalUsers(java.util.List<LocalUser> v) {
+            localUsers = (v == null) ? new java.util.ArrayList<>() : v;
+        }
+
+        /** 按用户名查找已配置的本地普通账号（不区分首尾空格）。 */
+        public LocalUser findLocalUser(String username) {
+            if (username == null || username.isBlank() || localUsers == null) return null;
+            String u = username.trim();
+            for (LocalUser item : localUsers) {
+                if (item != null && item.getUsername() != null && u.equals(item.getUsername().trim())) {
+                    return item;
+                }
+            }
+            return null;
+        }
+
+        /** 本地配置文件中的扩展普通账号条目。 */
+        public static class LocalUser {
+            private String username;
+            private String password;
+            private String nickname;
+            private java.util.List<String> roles = new java.util.ArrayList<>();
+            private boolean enabled = true;
+
+            public String getUsername() {
+                return username;
+            }
+
+            public void setUsername(String v) {
+                username = v;
+            }
+
+            public String getPassword() {
+                return password;
+            }
+
+            public void setPassword(String v) {
+                password = v;
+            }
+
+            public String getNickname() {
+                return nickname;
+            }
+
+            public void setNickname(String v) {
+                nickname = v;
+            }
+
+            public java.util.List<String> getRoles() {
+                return roles;
+            }
+
+            public void setRoles(java.util.List<String> v) {
+                roles = (v == null) ? new java.util.ArrayList<>() : v;
+            }
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean v) {
+                enabled = v;
+            }
+        }
 
         public boolean isLocalAdminEnabled() {
             return localAdminEnabled;

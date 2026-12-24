@@ -69,6 +69,7 @@ public class InstanceController {
         return ApiResponse.ok(service.start(engine, definitionId, bk, vars, p.username()));
     }
 
+    /** 查询当前登录人发起的流程实例分页列表。 */
     @GetMapping("/mine")
     @PreAuthorize("@perm.has('bpm:task:list')")
     public ApiResponse<Page<BpmInstanceStartLog>> mine(@AuthenticationPrincipal LoginPrincipal p,
@@ -77,6 +78,7 @@ public class InstanceController {
         return ApiResponse.ok(service.mine(p.username(), page, size));
     }
 
+    /** 发起人或上一节点办理人撤回流程实例至最近办结节点（要求后续节点尚未认领）。 */
     @PostMapping("/{engine}/{processInstanceId}/withdraw")
     @PreAuthorize("@perm.has('bpm:task:withdraw')")
     public ApiResponse<Void> withdraw(@PathVariable String engine, @PathVariable String processInstanceId,
@@ -85,6 +87,7 @@ public class InstanceController {
         return ApiResponse.ok(null);
     }
 
+    /** 终止/撤销在途流程实例（写入终止原因）。 */
     @PostMapping("/{engine}/{processInstanceId}/cancel")
     @PreAuthorize("@perm.has('bpm:instance:cancel')")
     public ApiResponse<Void> cancel(@PathVariable String engine, @PathVariable String processInstanceId,
@@ -96,6 +99,7 @@ public class InstanceController {
 
     // ---- M5 实例运维：轨迹 / 变量 / 迁移（实证端点见 InstanceService 与引擎客户端注释） ----
 
+    /** 分页查询流程实例列表（基于引擎历史表，支持按 status=all/running/finished 与关键词/精确实例 ID 过滤）。 */
     @GetMapping("/running/{engine}")
     @PreAuthorize("@perm.has('bpm:instance:list')")
     public ApiResponse<Map<String, Object>> running(@PathVariable String engine, @AuthenticationPrincipal LoginPrincipal p,
@@ -106,6 +110,7 @@ public class InstanceController {
         return ApiResponse.ok(service.running(engine, p, page, size, keyword, status));
     }
 
+    /** 查询流程实例变量（在途实例读运行时变量，已办结实例自动回落读历史变量）。 */
     @GetMapping("/{engine}/{processInstanceId}/variables")
     @PreAuthorize("@perm.has('bpm:instance:list')")
     public ApiResponse<com.fasterxml.jackson.databind.JsonNode> variables(@PathVariable String engine, @PathVariable String processInstanceId,
@@ -113,6 +118,7 @@ public class InstanceController {
         return ApiResponse.ok(service.variables(engine, processInstanceId, p));
     }
 
+    /** 查询流程实例流转轨迹、审批意见与 BPMN XML（供流程图高亮追踪）。 */
     @GetMapping("/{engine}/{processInstanceId}/trace")
     @PreAuthorize("@perm.has('bpm:instance:trace')")
     public ApiResponse<Map<String, Object>> trace(@PathVariable String engine, @PathVariable String processInstanceId,

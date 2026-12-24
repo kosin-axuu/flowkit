@@ -50,7 +50,10 @@ public class EngineCamundaClient implements EngineGateway {
         this.json = json;
     }
 
-    @Override public String engine() { return Constants.ENGINE_CAMUNDA; }
+    @Override
+    public String engine() {
+        return Constants.ENGINE_CAMUNDA;
+    }
 
     @Override
     public DeployResult deploy(String name, String tenantId, String resourceName, String xml) {
@@ -62,7 +65,10 @@ public class EngineCamundaClient implements EngineGateway {
         // 缺 filename 的"文件部件" -> InvalidRequestException。只发文件部件，name/tenant 走 admin 快照侧。
         MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
         parts.add(resourceName, new ByteArrayResource(xml.getBytes(StandardCharsets.UTF_8)) {
-            @Override public String getFilename() { return resourceName; }
+            @Override
+            public String getFilename() {
+                return resourceName;
+            }
         });
         JsonNode resp = rest.post().uri("/deployment/create").contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(parts).retrieve().body(JsonNode.class);
@@ -110,8 +116,12 @@ public class EngineCamundaClient implements EngineGateway {
 
     @Override
     public JsonNode definition(String definitionId) {
-        try { return rest.get().uri("/process-definition/" + definitionId).retrieve().body(JsonNode.class); }
-        catch (RestClientResponseException e) { if (e.getStatusCode().value() == 404) return null; throw e; }
+        try {
+            return rest.get().uri("/process-definition/" + definitionId).retrieve().body(JsonNode.class);
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404) return null;
+            throw e;
+        }
     }
 
     @Override
@@ -132,7 +142,17 @@ public class EngineCamundaClient implements EngineGateway {
         if (businessKey != null) body.put("businessKey", businessKey);
         if (variables != null && !variables.isEmpty()) {
             Map<String, Object> vars = new LinkedHashMap<>();
-            variables.forEach((k, v) -> vars.put(k, Map.of("value", v, "type", guessType(v))));
+            variables.forEach((k, v) -> {
+                if (v instanceof Map<?, ?> || v instanceof java.util.Collection<?>) {
+                    try {
+                        vars.put(k, Map.of("value", json.writeValueAsString(v), "type", "String"));
+                    } catch (Exception e) {
+                        vars.put(k, Map.of("value", String.valueOf(v), "type", "String"));
+                    }
+                } else {
+                    vars.put(k, Map.of("value", v, "type", guessType(v)));
+                }
+            });
             body.put("variables", vars);
         }
         return rest.post().uri("/process-definition/" + definitionId + "/start")
@@ -147,11 +167,19 @@ public class EngineCamundaClient implements EngineGateway {
     // ---- M4 任务域（camunda 端点：GET /task, POST /task/query, /task/{id}/claim|assignee|complete|delegate|resolve|comments） ----
     @Override
     public JsonNode candidateTasks(String username, java.util.List<String> groupIds, int window) {
-        // camunda 文档语义：candidate-user 与 candidate-group 同传为 AND；故 user 查一次、groups 查一次，TaskService 合并去重
+        // Camunda 7 REST 查询参数为驼峰 candidateUser / candidateGroup（切勿写成 kebab-case，否则引擎会静默忽略并返回全量任务）；
+        // 同传 candidateUser 与 candidateGroup 为 AND 语义，故分别查询后再由 TaskService 按 taskId 去重合并。
         java.util.List<JsonNode> merged = new java.util.ArrayList<>();
-        merged.add(rest.get().uri("/task?candidate-user=" + username + "&maxResults=" + window).retrieve().body(JsonNode.class));
-        for (String g : groupIds) {
-            merged.add(rest.get().uri("/task?candidate-group=" + g + "&maxResults=" + window).retrieve().body(JsonNode.class));
+        if (username != null && !username.isBlank()) {
+            String u = java.net.URLEncoder.encode(username.trim(), java.nio.charset.StandardCharsets.UTF_8);
+            merged.add(rest.get().uri("/task?candidateUser=" + u + "&maxResults=" + window).retrieve().body(JsonNode.class));
+        }
+        if (groupIds != null) {
+            for (String g : groupIds) {
+                if (g == null || g.isBlank()) continue;
+                String ge = java.net.URLEncoder.encode(g.trim(), java.nio.charset.StandardCharsets.UTF_8);
+                merged.add(rest.get().uri("/task?candidateGroup=" + ge + "&maxResults=" + window).retrieve().body(JsonNode.class));
+            }
         }
         var arr = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
         for (JsonNode n : merged) if (n != null && n.isArray()) n.forEach(arr::add);
@@ -160,11 +188,28 @@ public class EngineCamundaClient implements EngineGateway {
 
     @Override
     public JsonNode assignedTasks(String username, int window) {
-        return rest.get().uri("/task?assignee=" + username + "&maxResults=" + window).retrieve().body(JsonNode.class);
+        String u = java.net.URLEncoder.encode(username.trim(), java.nio.charset.StandardCharsets.UTF_8);
+        return rest.get().uri("/task?assignee=" + u + "&maxResults=" + window).retrieve().body(JsonNode.class);
+    }
+
+    @Override
+    public JsonNode allActiveTasks(int window) {
+        return rest.get().uri("/task?maxResults=" + window).retrieve().body(JsonNode.class);
+    }
+
+    @Override
+    public JsonNode taskIdentityLinks(String taskId) {
+        try {
+            return rest.get().uri("/task/" + taskId + "/identity-links").retrieve().body(JsonNode.class);
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     /** camunda 历史端点是短路径 /history/task 与 /history/process-instance（flowable 是 /history/historic-*，实证方言差）。 */
-    /** 7.24 实测：GET /task 的 sortBy 白名单不含 createTime/startTime，在办任务无法引擎侧时间排序 → admin 侧统一倒序（TaskService）。 */
+    /**
+     * 7.24 实测：GET /task 的 sortBy 白名单不含 createTime/startTime，在办任务无法引擎侧时间排序 → admin 侧统一倒序（TaskService）。
+     */
     @Override
     public JsonNode doneTasks(String username, int window) {
         return rest.get().uri("/history/task?taskAssignee=" + username + "&finished=true&sortBy=endTime&sortOrder=desc&maxResults=" + window).retrieve().body(JsonNode.class);
@@ -177,15 +222,18 @@ public class EngineCamundaClient implements EngineGateway {
 
     @Override
     public JsonNode task(String taskId) {
-        try { return rest.get().uri("/task/" + taskId).retrieve().body(JsonNode.class); }
-        catch (RestClientResponseException e) {
+        try {
+            return rest.get().uri("/task/" + taskId).retrieve().body(JsonNode.class);
+        } catch (RestClientResponseException e) {
             if (e.getStatusCode().value() != 404) throw e;
             JsonNode h = rest.get().uri("/history/task/" + taskId).retrieve().body(JsonNode.class);
             return h;
         }
     }
 
-    /** 7.24 实证：GET /history/variable-instance?processInstanceId= → [{name,value,type}]，办结后仍在。 */
+    /**
+     * 7.24 实证：GET /history/variable-instance?processInstanceId= → [{name,value,type}]，办结后仍在。
+     */
     @Override
     public JsonNode historyVariables(String processInstanceId) {
         return rest.get().uri("/history/variable-instance?processInstanceId=" + processInstanceId + "&maxResults=500").retrieve().body(JsonNode.class);
@@ -193,7 +241,9 @@ public class EngineCamundaClient implements EngineGateway {
 
     /** 7.24 实证（IRM 全链）：claim/delegate/assignee 的 body 字段是 userId（7.17 后 assignee 被静默忽略=引擎 API 漂移）；
      *  unclaim 是独立无 body 端点；resolve 自动归还 owner。 */
-    /** 7.24 实证：POST /task/create 返回 204 无 body；子任务 id 需按唯一 name 反查（name 必须调用方保证唯一）。 */
+    /**
+     * 7.24 实证：POST /task/create 返回 204 无 body；子任务 id 需按唯一 name 反查（name 必须调用方保证唯一）。
+     */
     @Override
     public String createSubTask(String name, String assignee, String parentTaskId, String description) {
         java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
@@ -204,20 +254,41 @@ public class EngineCamundaClient implements EngineGateway {
         rest.post().uri("/task/create").contentType(MediaType.APPLICATION_JSON).body(body).retrieve().toBodilessEntity();
         JsonNode found = rest.get().uri("/task?name=" + name + "&assignee=" + assignee + "&maxResults=5").retrieve().body(JsonNode.class);
         if (found != null && found.isArray() && !found.isEmpty()) {
-            for (JsonNode n : found) if (parentTaskId.equals(n.path("parentTaskId").asText(null))) return n.path("id").asText();
+            for (JsonNode n : found)
+                if (parentTaskId.equals(n.path("parentTaskId").asText(null))) return n.path("id").asText();
             return found.get(0).path("id").asText();
         }
         throw new IllegalStateException("camunda 子任务创建后反查不到: " + name);
     }
 
     @Override
-    public void deleteTask(String taskId) { post("/task/" + taskId + "/delete", Map.of()); }
+    public void deleteTask(String taskId) {
+        post("/task/" + taskId + "/delete", Map.of());
+    }
 
-    @Override public void claim(String taskId, String username) { post("/task/" + taskId + "/claim", Map.of("userId", username)); }
-    @Override public void unclaim(String taskId) { post("/task/" + taskId + "/unclaim", Map.of()); }
-    @Override public void transfer(String taskId, String toUsername) { post("/task/" + taskId + "/assignee", Map.of("userId", toUsername)); }
-    @Override public void delegate(String taskId, String toUsername) { post("/task/" + taskId + "/delegate", Map.of("userId", toUsername)); }
-    /** 7.24 实证：resolve body 是 CompleteTaskDto（可空），引擎自动把任务归还 owner。 */
+    @Override
+    public void claim(String taskId, String username) {
+        post("/task/" + taskId + "/claim", Map.of("userId", username));
+    }
+
+    @Override
+    public void unclaim(String taskId) {
+        post("/task/" + taskId + "/unclaim", Map.of());
+    }
+
+    @Override
+    public void transfer(String taskId, String toUsername) {
+        post("/task/" + taskId + "/assignee", Map.of("userId", toUsername));
+    }
+
+    @Override
+    public void delegate(String taskId, String toUsername) {
+        post("/task/" + taskId + "/delegate", Map.of("userId", toUsername));
+    }
+
+    /**
+     * 7.24 实证：resolve body 是 CompleteTaskDto（可空），引擎自动把任务归还 owner。
+     */
     @Override
     public void resolve(String taskId, String username) {
         post("/task/" + taskId + "/resolve", Map.of());
@@ -239,9 +310,11 @@ public class EngineCamundaClient implements EngineGateway {
         post("/task/" + taskId + "/comment/create", Map.of("type", type, "message", message)); // 7.24 实证：子资源单数 /comment + /create
     }
 
-    /** 7.24 port 实证（VariableResource.getVariables 返回 Map&lt;String,VariableValueDto&gt;）：
-     *  GET /process-instance/{id}/variables 是 {name:{type,value,valueInfo}} 映射壳——
-     *  此处归一成 [{name,type,value}] 对齐 flowable data 数组形态（网关抽象的意义）。 */
+    /**
+     * 7.24 port 实证（VariableResource.getVariables 返回 Map&lt;String,VariableValueDto&gt;）：
+     * GET /process-instance/{id}/variables 是 {name:{type,value,valueInfo}} 映射壳——
+     * 此处归一成 [{name,type,value}] 对齐 flowable data 数组形态（网关抽象的意义）。
+     */
     @Override
     public JsonNode instanceVariables(String processInstanceId) {
         JsonNode raw = rest.get().uri("/process-instance/" + processInstanceId + "/variables").retrieve().body(JsonNode.class);
@@ -263,8 +336,10 @@ public class EngineCamundaClient implements EngineGateway {
         return rest.get().uri("/process-instance/" + processInstanceId + "/comment").retrieve().body(JsonNode.class);
     }
 
-    /** 7.24 实证：POST /process-instance/{id}/modifiers
-     *  instructions=[{type:"cancel",activityId},{type:"startAfterActivity",activityId}] */
+    /**
+     * 7.24 实证：POST /process-instance/{id}/modifiers
+     * instructions=[{type:"cancel",activityId},{type:"startAfterActivity",activityId}]
+     */
     @Override
     public void changeState(String processInstanceId, java.util.List<String> cancelActivityIds, String startActivityId) {
         java.util.List<Object> instructions = new java.util.ArrayList<>();
@@ -296,8 +371,12 @@ public class EngineCamundaClient implements EngineGateway {
 
     @Override
     public JsonNode instance(String processInstanceId) {
-        try { return rest.get().uri("/process-instance/" + processInstanceId).retrieve().body(JsonNode.class); }
-        catch (RestClientResponseException e) { if (e.getStatusCode().value() == 404) return null; throw e; }
+        try {
+            return rest.get().uri("/process-instance/" + processInstanceId).retrieve().body(JsonNode.class);
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404) return null;
+            throw e;
+        }
     }
 
     @Override
@@ -323,16 +402,20 @@ public class EngineCamundaClient implements EngineGateway {
         }
     }
 
-    /** 7.24 实证：GET /process-instance/count → {"count":N}（引擎侧总数，不受窗口截断）。 */
+    /**
+     * 7.24 实证：GET /process-instance/count → {"count":N}（引擎侧总数，不受窗口截断）。
+     */
     @Override
     public int countRunningInstances() {
         JsonNode c = rest.get().uri("/process-instance/count").retrieve().body(JsonNode.class);
         return c == null ? 0 : c.path("count").asInt(0);
     }
 
-    /** 7.24 sources 实证（VariableResource + PatchVariablesDto）：改语义端点是 POST /process-instance/{id}/variables，
-     *  DTO 字段为 modifications/deletions（不是文档老叫法 variables！传错会被 Jackson 静默忽略成 no-op）；
-     *  官方老文档写 PATCH，jakarta 移植已归一为 POST——直连 PATCH 实测 405（e2e m5a 实证）。 */
+    /**
+     * 7.24 sources 实证（VariableResource + PatchVariablesDto）：改语义端点是 POST /process-instance/{id}/variables，
+     * DTO 字段为 modifications/deletions（不是文档老叫法 variables！传错会被 Jackson 静默忽略成 no-op）；
+     * 官方老文档写 PATCH，jakarta 移植已归一为 POST——直连 PATCH 实测 405（e2e m5a 实证）。
+     */
     @Override
     public void upsertInstanceVariables(String processInstanceId, Map<String, Object> vars) {
         Map<String, Object> v = new LinkedHashMap<>();
@@ -348,15 +431,19 @@ public class EngineCamundaClient implements EngineGateway {
                 + java.net.URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8)).retrieve().toBodilessEntity();
     }
 
-    /** 7.24 实证：GET /history/activity-instance?processInstanceId=（HistoricActivityInstanceQueryDto 单数 eq 参数）。 */
+    /**
+     * 7.24 实证：GET /history/activity-instance?processInstanceId=（HistoricActivityInstanceQueryDto 单数 eq 参数）。
+     */
     @Override
     public JsonNode activityTrace(String processInstanceId) {
         return rest.get().uri("/history/activity-instance?processInstanceId=" + processInstanceId + "&maxResults=500").retrieve().body(JsonNode.class);
     }
 
-    /** 7.24 sources 实证：MigrationPlanGenerationDto = {sourceProcessDefinitionId, targetProcessDefinitionId, updateEventTriggers, variables}
-     *  （注意：7.24 的 generate 是定义级，不是 7.17 老文档的 sourceProcessInstanceIds！）；
-     *  响应 MigrationPlanDto.instructions = [{sourceActivityIds:[], targetActivityIds:[], updateEventTrigger}]。 */
+    /**
+     * 7.24 sources 实证：MigrationPlanGenerationDto = {sourceProcessDefinitionId, targetProcessDefinitionId, updateEventTriggers, variables}
+     * （注意：7.24 的 generate 是定义级，不是 7.17 老文档的 sourceProcessInstanceIds！）；
+     * 响应 MigrationPlanDto.instructions = [{sourceActivityIds:[], targetActivityIds:[], updateEventTrigger}]。
+     */
     @Override
     public JsonNode migrationGenerate(String sourceDefinitionId, String targetDefinitionId) {
         Map<String, Object> body = new LinkedHashMap<>();
@@ -367,7 +454,9 @@ public class EngineCamundaClient implements EngineGateway {
                 .body(body).retrieve().body(JsonNode.class);
     }
 
-    /** 7.24 实证：POST /migration/execute，MigrationExecutionDto = {migrationPlan, processInstanceIds, skipCustomListeners, skipIoMappings}，204 无响应体。 */
+    /**
+     * 7.24 实证：POST /migration/execute，MigrationExecutionDto = {migrationPlan, processInstanceIds, skipCustomListeners, skipIoMappings}，204 无响应体。
+     */
     @Override
     public void migrateInstance(String processInstanceId, String sourceDefinitionId, String targetDefinitionId, List<Map<String, String>> mappings) {
         JsonNode generated = migrationGenerate(sourceDefinitionId, targetDefinitionId);
@@ -382,7 +471,8 @@ public class EngineCamundaClient implements EngineGateway {
                 if (from != null && explicitFroms.contains(from)) {
                     String to = mappings.stream().filter(m -> from.equals(m.get("from")))
                             .findFirst().orElseThrow().get("to");
-                    var arr = factory.arrayNode(); arr.add(to);
+                    var arr = factory.arrayNode();
+                    arr.add(to);
                     copy.set("targetActivityIds", arr);
                 }
                 instructions.add(copy);
@@ -391,9 +481,13 @@ public class EngineCamundaClient implements EngineGateway {
         if (mappings != null) for (Map<String, String> m : mappings) {
             boolean covered = false;
             if (generated != null) {
-                outer: for (JsonNode ins : generated.path("instructions")) {
+                outer:
+                for (JsonNode ins : generated.path("instructions")) {
                     for (JsonNode s : ins.path("sourceActivityIds")) {
-                        if (s.asText().equals(m.get("from"))) { covered = true; break outer; }
+                        if (s.asText().equals(m.get("from"))) {
+                            covered = true;
+                            break outer;
+                        }
                     }
                 }
             }

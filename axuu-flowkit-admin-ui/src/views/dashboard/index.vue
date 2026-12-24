@@ -42,11 +42,11 @@
         <el-card shadow="never">
           <template #header>引擎与提醒</template>
           <div class="rows">
-            <div class="row"><span><i class="dot" :class="engOn.flowable ? 'on' : 'off'"/>Flowable 运行实例</span><b>{{
-                d.runningByEngine?.flowable ?? '-'
-              }}</b></div>
             <div class="row"><span><i class="dot" :class="engOn.camunda ? 'on' : 'off'"/>Camunda 运行实例</span><b>{{
                 d.runningByEngine?.camunda ?? '-'
+              }}</b></div>
+            <div class="row"><span><i class="dot" :class="engOn.flowable ? 'on' : 'off'"/>Flowable 运行实例</span><b>{{
+                d.runningByEngine?.flowable ?? '-'
               }}</b></div>
             <div class="row"><span>近 7 日超时催办</span><b
                 :class="{ warn: Number(d.timeout7d) > 0 }">{{ d.timeout7d ?? '-' }}</b></div>

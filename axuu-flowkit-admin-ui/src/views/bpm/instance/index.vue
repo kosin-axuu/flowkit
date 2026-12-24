@@ -7,8 +7,8 @@
   <div class="page-card">
     <div class="toolbar">
       <el-radio-group v-model="engine" @change="search">
-        <el-radio-button value="flowable">Flowable</el-radio-button>
         <el-radio-button value="camunda">Camunda</el-radio-button>
+        <el-radio-button value="flowable">Flowable</el-radio-button>
       </el-radio-group>
       <el-radio-group v-model="status" @change="search">
         <el-radio-button value="all">全部</el-radio-button>
@@ -29,12 +29,15 @@
         <template #default="{ row }">
           <el-tag v-if="row.suspended" size="small" type="danger">挂起</el-tag>
           <el-tag v-else-if="row.running" size="small" type="warning">运行中</el-tag>
+          <el-tag v-else-if="row.status === 'CANCELLED'" size="small" type="danger">已撤销</el-tag>
           <el-tag v-else size="small" type="success">已完结</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="startTime" label="开始时间" width="180"/>
-      <el-table-column prop="endTime" label="结束时间" width="180">
-        <template #default="{ row }">{{ row.endTime || '-' }}</template>
+      <el-table-column prop="startTime" label="开始时间" width="175">
+        <template #default="{ row }">{{ fmtTime(row.startTime) }}</template>
+      </el-table-column>
+      <el-table-column prop="endTime" label="结束时间" width="175">
+        <template #default="{ row }">{{ fmtTime(row.endTime) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row }">
@@ -75,7 +78,9 @@
             <el-table-column label="当前处理人" width="130">
               <template #default="{ row }">{{ row.assignee || '待认领' }}</template>
             </el-table-column>
-            <el-table-column prop="createTime" label="到达时间" width="180"/>
+            <el-table-column prop="createTime" label="到达时间" width="175">
+              <template #default="{ row }">{{ fmtTime(row.createTime) }}</template>
+            </el-table-column>
             <el-table-column label="操作" width="120" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" size="small" v-perm="'bpm:task:handle'" @click="openReassign(row)">
@@ -103,7 +108,7 @@
         </el-tab-pane>
         <el-tab-pane label="意见轨迹" name="comments">
           <el-timeline>
-            <el-timeline-item v-for="(a, i) in trace?.activities || []" :key="'a' + i" :timestamp="a.startTime"
+            <el-timeline-item v-for="(a, i) in trace?.activities || []" :key="'a' + i" :timestamp="fmtTime(a.startTime)"
                               placement="top">
               <b>{{ a.activityName || a.activityId }}</b>
               <el-tag size="small" effect="plain" style="margin-left:6px">{{ a.activityType }}</el-tag>
@@ -123,7 +128,9 @@
             <el-table-column prop="hookType" label="类型" width="110"/>
             <el-table-column prop="activityId" label="节点" width="140"/>
             <el-table-column prop="result" label="结果" show-overflow-tooltip/>
-            <el-table-column prop="createdAt" label="时间" width="180"/>
+            <el-table-column prop="createdAt" label="时间" width="175">
+              <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+            </el-table-column>
           </el-table>
         </el-tab-pane>
       </el-tabs>
@@ -189,6 +196,7 @@ import * as bpm from '@/api/bpm'
 import * as sys from '@/api/system'
 import Viewer from '@/components/bpmn/viewer.vue'
 import {saveBlob} from '@/utils/download'
+import {fmtTime} from '@/utils/time'
 
 const route = useRoute()
 const engine = ref((route.query.engine as string) || 'camunda')

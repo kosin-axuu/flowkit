@@ -32,6 +32,12 @@ public interface EngineGateway {
     /** 已指派给本人的在办任务。 */
     JsonNode assignedTasks(String username, int window);
 
+    /** 全量在办任务（超管/ALL 视图专用）。 */
+    JsonNode allActiveTasks(int window);
+
+    /** 查询指定在办任务的候选人/候选组关联（identity-links）。 */
+    JsonNode taskIdentityLinks(String taskId);
+
     /** 我办结过的历史任务（endTime 倒序，取最近 window 条）。 */
     JsonNode doneTasks(String username, int window);
 

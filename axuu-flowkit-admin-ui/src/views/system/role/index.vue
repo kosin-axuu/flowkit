@@ -20,7 +20,7 @@
           <el-tag size="small" effect="plain">{{ scopeLabel(row.dataScope) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="remark" min-width="180" show-overflow-tooltip/>
+      <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip/>
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-tag size="small" :type="statusTag(row.status)">{{ statusText(row.status) }}</el-tag>
@@ -74,7 +74,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="pd" :title="'分配权限 · ' + (curRole?.name || '')" width="420px">
+    <el-dialog v-model="pd" :title="'分配权限 · ' + (curRole?.name || '')" width="420px" destroy-on-close>
       <el-scrollbar max-height="480px">
         <el-tree ref="treeRef" :data="menuTreeData" show-checkbox node-key="id"
                  :props="{ label: 'name', children: 'children' }"
@@ -106,7 +106,7 @@
 
 <script setup lang="ts">
 import {statusText, statusTag, S_ON} from '@/utils/dict'
-import {onMounted, reactive, ref} from 'vue'
+import {nextTick, onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import * as api from '@/api/system'
 
@@ -185,11 +185,14 @@ function leafIds(nodes: any[], acc: number[] = []) {
 
 async function openPerms(row: any) {
   curRole.value = row
+  checkedLeafs.value = []
   if (!menuTreeData.value.length) menuTreeData.value = await api.menuTree()
   const ids: number[] = await api.roleMenus(row.id)
   const all = leafIds(menuTreeData.value)
   checkedLeafs.value = ids.filter(i => all.includes(i))   // 半选父级交给 el-tree 自动推导
   pd.value = true
+  await nextTick()
+  treeRef.value?.setCheckedKeys(checkedLeafs.value, false)
 }
 
 async function savePerms() {

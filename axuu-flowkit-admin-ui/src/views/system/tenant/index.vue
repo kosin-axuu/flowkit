@@ -55,8 +55,8 @@
         <el-form-item label="适用引擎" required>
           <el-radio-group v-model="form.domain">
             <el-radio value="shared">全部共用</el-radio>
-            <el-radio value="flowable">Flowable</el-radio>
             <el-radio value="camunda">Camunda</el-radio>
+            <el-radio value="flowable">Flowable</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="状态">

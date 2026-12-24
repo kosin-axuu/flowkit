@@ -86,16 +86,43 @@ public class EngineFlowableClient implements EngineGateway {
     // ---- M4 任务域 ----
     @Override
     public com.fasterxml.jackson.databind.JsonNode candidateTasks(String username, java.util.List<String> groupIds, int window) {
-        String groups = String.join(",", groupIds);
-        String q = groupIds.isEmpty()
-                ? "/runtime/tasks?candidateUser=" + username + "&size=" + window + "&sort=createTime&order=desc"
-                : "/runtime/tasks?candidateGroups=" + groups + "&size=" + window + "&sort=createTime&order=desc";
-        return get(q);
+        // Flowable REST：分别按 candidateUser 与 candidateGroups 查询再合并，避免用户拥有角色组时漏掉直接指定给本人的候选任务
+        var arr = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+        if (username != null && !username.isBlank()) {
+            String u = java.net.URLEncoder.encode(username.trim(), java.nio.charset.StandardCharsets.UTF_8);
+            JsonNode byUser = get("/runtime/tasks?candidateUser=" + u + "&size=" + window + "&sort=createTime&order=desc");
+            if (byUser != null && byUser.path("data").isArray()) byUser.path("data").forEach(arr::add);
+        }
+        if (groupIds != null && !groupIds.isEmpty()) {
+            String groups = groupIds.stream().filter(g -> g != null && !g.isBlank()).map(String::trim)
+                    .collect(java.util.stream.Collectors.joining(","));
+            if (!groups.isEmpty()) {
+                String ge = java.net.URLEncoder.encode(groups, java.nio.charset.StandardCharsets.UTF_8);
+                JsonNode byGroups = get("/runtime/tasks?candidateGroups=" + ge + "&size=" + window + "&sort=createTime&order=desc");
+                if (byGroups != null && byGroups.path("data").isArray()) byGroups.path("data").forEach(arr::add);
+            }
+        }
+        return arr;
     }
 
     @Override
     public com.fasterxml.jackson.databind.JsonNode assignedTasks(String username, int window) {
-        return get("/runtime/tasks?assignee=" + username + "&size=" + window + "&sort=createTime&order=desc");
+        String u = java.net.URLEncoder.encode(username.trim(), java.nio.charset.StandardCharsets.UTF_8);
+        return get("/runtime/tasks?assignee=" + u + "&size=" + window + "&sort=createTime&order=desc");
+    }
+
+    @Override
+    public com.fasterxml.jackson.databind.JsonNode allActiveTasks(int window) {
+        return get("/runtime/tasks?size=" + window + "&sort=createTime&order=desc");
+    }
+
+    @Override
+    public com.fasterxml.jackson.databind.JsonNode taskIdentityLinks(String taskId) {
+        try {
+            return get("/runtime/tasks/" + taskId + "/identitylinks");
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     @Override

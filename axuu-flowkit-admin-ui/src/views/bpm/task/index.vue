@@ -19,12 +19,30 @@
           <el-table-column prop="processName" label="流程名称" min-width="150" show-overflow-tooltip>
             <template #default="{ row }">{{ row.processName || '-' }}</template>
           </el-table-column>
-          <el-table-column prop="name" label="任务" width="150"/>
+          <el-table-column prop="name" label="节点名称" width="150"/>
+          <el-table-column label="处理人" min-width="150">
+            <template #default="{ row }">
+              <template v-if="(row.handlers && row.handlers.length) || row.assignee">
+                <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center">
+                  <el-tag v-for="h in (row.handlers && row.handlers.length ? row.handlers : [row.assignee]).slice(0, 3)"
+                          :key="h" size="small" effect="plain"
+                          :type="String(h).startsWith('组:') ? 'info' : ''">{{ h }}
+                  </el-tag>
+                  <el-tooltip v-if="row.handlers && row.handlers.length > 3" :content="row.handlers.join('、')" placement="top">
+                    <el-tag size="small" type="info">+{{ row.handlers.length - 3 }}</el-tag>
+                  </el-tooltip>
+                </div>
+              </template>
+              <span v-else>-</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="processInstanceId" label="实例" width="210" show-overflow-tooltip/>
           <el-table-column label="发起人" width="110">
             <template #default="{ row }">{{ starterMap[row.processInstanceId] || '-' }}</template>
           </el-table-column>
-          <el-table-column prop="createTime" label="到达时间" width="185"/>
+          <el-table-column prop="createTime" label="到达时间" width="175">
+            <template #default="{ row }">{{ fmtTime(row.createTime) }}</template>
+          </el-table-column>
           <el-table-column label="状态" width="110">
             <template #default="{ row }">
               <el-tag v-if="row.assignee === auth.user?.username" size="small">已认领</el-tag>
@@ -54,7 +72,7 @@
               <el-tag size="small" :type="row.assignee === auth.user?.username ? '' : 'info'"
                       style="margin-left:6px">{{ row.assignee === auth.user?.username ? '已认领' : '可认领' }}</el-tag></span>
             </div>
-            <div class="mc-sub">{{ row.processName || '-' }} · {{ starterMap[row.processInstanceId] || '-' }} · {{ row.createTime }}</div>
+            <div class="mc-sub">{{ row.processName || '-' }} · {{ starterMap[row.processInstanceId] || '-' }} · {{ fmtTime(row.createTime) }}</div>
             <div class="mc-acts">
               <el-button size="small" type="primary" @click="openHandle(row)">办理</el-button>
               <el-button v-if="!row.assignee" size="small" type="success" v-perm="'bpm:task:handle'"
@@ -81,9 +99,11 @@
           <el-table-column prop="processName" label="流程名称" min-width="150" show-overflow-tooltip>
             <template #default="{ row }">{{ row.processName || '-' }}</template>
           </el-table-column>
-          <el-table-column prop="name" label="任务" width="160"/>
+          <el-table-column prop="name" label="节点名称" width="160"/>
           <el-table-column prop="taskDefinitionKey" label="节点" width="120"/>
-          <el-table-column prop="endTime" label="办结时间" width="190"/>
+          <el-table-column prop="endTime" label="办结时间" width="175">
+            <template #default="{ row }">{{ fmtTime(row.endTime) }}</template>
+          </el-table-column>
           <el-table-column label="" min-width="120">
             <template #default="{ row }">
               <el-button link type="primary" @click="$router.push({path: '/ops/instance', query: {engine: row.engine, pid: row.processInstanceId}})">
@@ -98,7 +118,7 @@
             <div class="mc-head"><b>{{ row.name }}</b>
               <el-tag size="small" effect="plain">{{ row.engine }}</el-tag>
             </div>
-            <div class="mc-sub">{{ row.processName || '-' }} · {{ row.taskDefinitionKey }} · {{ row.endTime }}</div>
+            <div class="mc-sub">{{ row.processName || '-' }} · {{ row.taskDefinitionKey }} · {{ fmtTime(row.endTime) }}</div>
             <div class="mc-acts">
               <el-button size="small" text type="primary"
                          @click="$router.push({path: '/ops/instance', query: {engine: row.engine, pid: row.processInstanceId}})">看实例
@@ -120,29 +140,44 @@
           <el-table-column prop="flowKey" label="标识" width="150" show-overflow-tooltip/>
           <el-table-column prop="engine" label="引擎" width="100"/>
           <el-table-column prop="processInstanceId" label="实例" min-width="200" show-overflow-tooltip/>
-          <el-table-column prop="createdAt" label="发起时间" width="180"/>
-          <el-table-column label="操作" width="250">
+          <el-table-column prop="createdAt" label="发起时间" width="175">
+            <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }">
+              <el-tag v-if="row.status === 'RUNNING'" size="small" type="warning">运行中</el-tag>
+              <el-tag v-else-if="row.status === 'CANCELLED'" size="small" type="danger">已撤销</el-tag>
+              <el-tag v-else-if="row.status === 'COMPLETED'" size="small" type="success">已完结</el-tag>
+              <el-tag v-else size="small" type="info">-</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="220">
             <template #default="{ row }">
               <el-button link type="primary" @click="$router.push({path: '/ops/instance', query: {engine: row.engine, pid: row.processInstanceId}})">追踪
               </el-button>
-              <el-button link type="warning" v-perm="'bpm:task:withdraw'" @click="withdraw(row)">撤回</el-button>
-              <el-button link type="danger" v-perm="'bpm:instance:cancel'" @click="cancel(row)">撤销</el-button>
+              <el-button v-if="row.status === 'RUNNING'" link type="warning" v-perm="'bpm:task:withdraw'" @click="withdraw(row)">撤回</el-button>
+              <el-button v-if="row.status === 'RUNNING'" link type="danger" v-perm="'bpm:instance:cancel'" @click="cancel(row)">撤销</el-button>
             </template>
           </el-table-column>
         </el-table>
         <div v-else class="m-list" v-loading="loading">
           <div class="m-card" v-for="row in started" :key="row.processInstanceId">
             <div class="mc-head"><b>{{ row.processName || row.flowKey }}</b>
-              <el-tag size="small" effect="plain">{{ row.engine }}</el-tag>
+              <span>
+                <el-tag size="small" effect="plain">{{ row.engine }}</el-tag>
+                <el-tag v-if="row.status === 'RUNNING'" size="small" type="warning" style="margin-left:6px">运行中</el-tag>
+                <el-tag v-else-if="row.status === 'CANCELLED'" size="small" type="danger" style="margin-left:6px">已撤销</el-tag>
+                <el-tag v-else-if="row.status === 'COMPLETED'" size="small" type="success" style="margin-left:6px">已完结</el-tag>
+              </span>
             </div>
-            <div class="mc-sub">{{ row.createdAt }}</div>
+            <div class="mc-sub">{{ fmtTime(row.createdAt) }}</div>
             <div class="mc-acts">
               <el-button size="small" text type="primary"
                          @click="$router.push({path: '/ops/instance', query: {engine: row.engine, pid: row.processInstanceId}})">追踪
               </el-button>
-              <el-button size="small" text type="warning" v-perm="'bpm:task:withdraw'" @click="withdraw(row)">撤回
+              <el-button v-if="row.status === 'RUNNING'" size="small" text type="warning" v-perm="'bpm:task:withdraw'" @click="withdraw(row)">撤回
               </el-button>
-              <el-button size="small" text type="danger" v-perm="'bpm:instance:cancel'" @click="cancel(row)">撤销
+              <el-button v-if="row.status === 'RUNNING'" size="small" text type="danger" v-perm="'bpm:instance:cancel'" @click="cancel(row)">撤销
               </el-button>
             </div>
           </div>
@@ -236,6 +271,7 @@ import * as sys from '@/api/system'
 import {useAuthStore} from '@/stores/auth'
 import FormRender from '@/components/form/FormRender.vue'
 import {isMobile} from '@/utils/device'
+import {fmtTime} from '@/utils/time'
 
 const auth = useAuthStore()
 const route = useRoute()

@@ -515,6 +515,7 @@ a {
 
 /* ---- Tables (warm cream header, crisp white rows, soft hairlines) ---- */
 .el-table {
+    width: 100%;
     --el-table-bg-color: var(--color-surface-white);
     --el-table-tr-bg-color: var(--color-surface-white);
     --el-table-expanded-cell-bg-color: var(--color-surface-soft);
@@ -581,6 +582,20 @@ a {
 .el-table .cell {
     font-size: 13px;
     line-height: 1.5;
+}
+
+/* 统一表格操作列按钮排版：去除相邻按钮 12px 缩进偏移，优先单行排布，必要换行时严格左对齐 */
+.el-table td.el-table__cell .cell:has(> .el-button) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+}
+
+.el-table td.el-table__cell .cell:has(> .el-button) > .el-button {
+    margin-left: 0;
+    padding-left: 2px;
+    padding-right: 2px;
 }
 
 .el-table__empty-text {

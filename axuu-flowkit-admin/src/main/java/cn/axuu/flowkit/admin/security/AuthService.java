@@ -57,35 +57,57 @@ public class AuthService {
         this.crypto = crypto;
     }
 
-    /** 本地应急超管登录（配置于 flowkit.security.local-admin-*）。 */
+    /**
+     * 本地账号密码登录：支持 {@code flowkit.security.local-admin-*} 应急超管与 {@code flowkit.security.local-users} 扩展普通账号。
+     */
     public Map<String, Object> login(String username, String rawPassword) {
         AdminProperties.Security sec = props.getSecurity();
-        if (!sec.isLocalAdminEnabled()) {
-            throw new BizException("本地应急登录已关闭，请使用公司统一 SSO 登录");
-        }
+        String uname = username == null ? "" : username.trim();
         rawPassword = crypto.open(rawPassword); // M11: 默认只接受 RSA-OAEP(SHA-256) 密文
-        String expectedUser = sec.getLocalAdminUsername();
-        String expectedPass = sec.getLocalAdminPassword();
-        if (expectedUser == null || !expectedUser.equals(username) || !passwordMatches(rawPassword, expectedPass)) {
-            throw new BizException("账号或密码错误");
+
+        if (isLocalAdmin(uname)) {
+            if (!passwordMatches(rawPassword, sec.getLocalAdminPassword())) {
+                throw new BizException("账号或密码错误");
+            }
+            return buildLoginResponse(localAdminPrincipal());
         }
-        LoginPrincipal p = localAdminPrincipal();
-        return buildLoginResponse(p);
+
+        AdminProperties.Security.LocalUser localUser = sec.findLocalUser(uname);
+        if (localUser != null) {
+            if (!localUser.isEnabled()) {
+                throw new BizException("账号已停用");
+            }
+            if (!passwordMatches(rawPassword, localUser.getPassword())) {
+                throw new BizException("账号或密码错误");
+            }
+            String nickname = (localUser.getNickname() == null || localUser.getNickname().isBlank())
+                    ? uname : localUser.getNickname().trim();
+            return buildLoginResponse(principalOf(uname, nickname, localUser.getRoles(), true));
+        }
+
+        if (!sec.isLocalAdminEnabled() && (sec.getLocalUsers() == null || sec.getLocalUsers().isEmpty())) {
+            throw new BizException("本地登录已关闭，请使用公司统一 SSO 登录");
+        }
+        throw new BizException("账号或密码错误");
     }
 
     /** 供 SSO 外部统一认证登录签发 JWT：按 username 装配本后台角色与公共默认权限。 */
     public Map<String, Object> issueForExternalUser(String username, String fallbackNickname) {
-        if (username == null || username.isBlank()) throw new BizException("SSO 返回账号为空");
+        if (username == null || username.isBlank()) {
+            throw new BizException("SSO 返回账号为空");
+        }
         String uname = username.trim();
         if (isLocalAdmin(uname)) {
             return buildLoginResponse(localAdminPrincipal());
         }
         UserDirectorySpi.UserProfile prof = userDirectory.findByUsername(uname);
-        if (prof != null && !prof.enabled()) throw new BizException("账号已停用");
+        if (prof != null && !prof.enabled()) {
+            throw new BizException("账号已停用");
+        }
         String nickname = (prof != null && prof.nickname() != null && !prof.nickname().isBlank())
                 ? prof.nickname()
                 : (fallbackNickname == null || fallbackNickname.isBlank() ? uname : fallbackNickname.trim());
-        LoginPrincipal p = principalOf(uname, nickname, true);
+        LoginPrincipal p = principalOf(uname, nickname, null, true);
         return buildLoginResponse(p);
     }
 
@@ -98,19 +120,27 @@ public class AuthService {
         return resp;
     }
 
+    /** 根据 JWT 中的 username 恢复登录主体（供鉴权过滤器每次请求调用）。 */
     public LoginPrincipal loadPrincipal(String username) {
         if (username == null || username.isBlank()) return null;
         String uname = username.trim();
         if (isLocalAdmin(uname)) {
             return localAdminPrincipal();
         }
+        AdminProperties.Security.LocalUser localUser = props.getSecurity().findLocalUser(uname);
+        if (localUser != null) {
+            if (!localUser.isEnabled()) return null;
+            String nickname = (localUser.getNickname() == null || localUser.getNickname().isBlank())
+                    ? uname : localUser.getNickname().trim();
+            return principalOf(uname, nickname, localUser.getRoles(), false);
+        }
         UserDirectorySpi.UserProfile prof = userDirectory.findByUsername(uname);
         if (prof != null) {
             if (!prof.enabled()) return null;
-            return principalOf(uname, prof.nickname(), false);
+            return principalOf(uname, prof.nickname(), null, false);
         }
         if (props.getSso().isEnabled()) {
-            return principalOf(uname, uname, false);
+            return principalOf(uname, uname, null, false);
         }
         return null;
     }
@@ -136,7 +166,11 @@ public class AuthService {
         return stored.equals(raw);
     }
 
-    private LoginPrincipal principalOf(String username, String nickname, boolean throwIfDenied) {
+    /**
+     * 按 username 装配角色与菜单按钮权限。
+     * 角色解析优先级：{@code sys_user_role} 表绑定角色 &gt; 本地账号配置兜底 {@code fallbackRoles} &gt; 全局 {@code default-role}。
+     */
+    private LoginPrincipal principalOf(String username, String nickname, List<String> fallbackRoles, boolean throwIfDenied) {
         List<Long> roleIds = new ArrayList<>();
         Set<String> roleCodes = new HashSet<>();
         for (SysUserRole ur : userRoleMapper.selectList(new QueryWrapper<SysUserRole>().eq("username", username))) {
@@ -144,6 +178,16 @@ public class AuthService {
             if (r != null && Constants.STATUS_ENABLED.equals(r.getStatus())) {
                 roleIds.add(r.getId());
                 roleCodes.add(r.getCode());
+            }
+        }
+        if (roleIds.isEmpty() && fallbackRoles != null && !fallbackRoles.isEmpty()) {
+            for (String code : fallbackRoles) {
+                if (code == null || code.isBlank()) continue;
+                SysRole r = roleMapper.selectOne(
+                        new QueryWrapper<SysRole>().eq("code", code.trim()).eq("status", Constants.STATUS_ENABLED));
+                if (r != null && roleCodes.add(r.getCode())) {
+                    roleIds.add(r.getId());
+                }
             }
         }
         if (roleIds.isEmpty()) {

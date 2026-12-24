@@ -92,23 +92,38 @@ public class TaskService {
     }
 
     public Map<String, Object> todo(String username, List<String> groups, int page, int size) {
+        return todo(username, groups, false, page, size);
+    }
+
+    /**
+     * 查询待办任务列表：超管（{@code allTasks=true}）可查看双引擎全量在办任务；普通用户仅查看指派给自己或候选含自己的任务。
+     */
+    public Map<String, Object> todo(String username, List<String> groups, boolean allTasks, int page, int size) {
         int window = WINDOW_CAP + 1;
         Map<String, Map<String, Object>> byKey = new LinkedHashMap<>();
         boolean truncated = false;
         for (EngineGateway gw : gateways.values()) {
-            JsonNode cand = gw.candidateTasks(username, groups, window);
-            JsonNode asg = gw.assignedTasks(username, window);
-            collect(byKey, gw.engine(), cand);
-            collect(byKey, gw.engine(), asg);
-            // Camunda 的 candidate 是 user+group 子查询拼接，达窗只说明"疑似截断"——提示性判断，宁可保守
-            truncated |= arrSize(cand) >= window || arrSize(asg) >= window;
+            if (allTasks) {
+                JsonNode all = gw.allActiveTasks(window);
+                collect(byKey, gw.engine(), all);
+                truncated |= arrSize(all) >= window;
+            } else {
+                JsonNode cand = gw.candidateTasks(username, groups, window);
+                JsonNode asg = gw.assignedTasks(username, window);
+                collect(byKey, gw.engine(), cand);
+                collect(byKey, gw.engine(), asg);
+                // Camunda 的 candidate 是 user+group 子查询拼接，达窗只说明"疑似截断"——提示性判断，宁可保守
+                truncated |= arrSize(cand) >= window || arrSize(asg) >= window;
+            }
         }
         List<Map<String, Object>> out = new ArrayList<>(byKey.values());
         // 前加签进行中的父任务隐藏（子任务优先，防绕过）
         out.removeIf(m -> signService.pendingParentIds(String.valueOf(m.get("engine"))).contains(String.valueOf(m.get("taskId"))));
         out.sort(Comparator.comparing(m -> String.valueOf(m.getOrDefault("createTime", "")), Comparator.reverseOrder()));
         Map<String, Object> env = pageEnvelope(out, page, size, truncated);
-        enrichProcessNames((List<Map<String, Object>>) env.get("records"));
+        List<Map<String, Object>> pageRecords = (List<Map<String, Object>>) env.get("records");
+        enrichProcessNames(pageRecords);
+        enrichHandlers(pageRecords);
         return env;
     }
 
@@ -124,7 +139,9 @@ public class TaskService {
         List<Map<String, Object>> out = new ArrayList<>(byKey.values());
         out.sort(Comparator.comparing(m -> String.valueOf(m.getOrDefault("endTime", "")), Comparator.reverseOrder()));
         Map<String, Object> env = pageEnvelope(out, page, size, truncated);
-        enrichProcessNames((List<Map<String, Object>>) env.get("records"));
+        List<Map<String, Object>> pageRecords = (List<Map<String, Object>>) env.get("records");
+        enrichProcessNames(pageRecords);
+        enrichHandlers(pageRecords);
         return env;
     }
 
@@ -158,6 +175,56 @@ public class TaskService {
             }
             row.put("processName", name);
         }
+    }
+
+    /**
+     * 为当前页待办任务补全处理人列表（handlers）：
+     * <ul>
+     *   <li>已指派 assignee 时直接展示本人；</li>
+     *   <li>未指派（或存在多人候选/候选组）时查询引擎 identity-links，按去重保序返回全部候选人与候选组（格式 {@code 组:xxx}）。</li>
+     * </ul>
+     */
+    private void enrichHandlers(List<Map<String, Object>> records) {
+        if (records == null || records.isEmpty()) return;
+        for (Map<String, Object> row : records) {
+            java.util.Set<String> handlers = new java.util.LinkedHashSet<>();
+            String assignee = row.get("assignee") == null ? null : String.valueOf(row.get("assignee")).trim();
+            if (assignee != null && !assignee.isEmpty()) {
+                handlers.add(assignee);
+            } else {
+                String eng = row.get("engine") == null ? null : String.valueOf(row.get("engine"));
+                String tid = row.get("taskId") == null ? null : String.valueOf(row.get("taskId"));
+                EngineGateway gw = eng == null ? null : gateways.get(eng);
+                if (gw != null && tid != null && !tid.isBlank()) {
+                    JsonNode links = gw.taskIdentityLinks(tid);
+                    for (JsonNode l : unwrapArrayNode(links)) {
+                        String type = l.path("type").asText("");
+                        if (!"candidate".equalsIgnoreCase(type) && !"assignee".equalsIgnoreCase(type)) continue;
+                        String u = firstText(l, "userId", "user");
+                        String g = firstText(l, "groupId", "group");
+                        if (u != null) handlers.add(u);
+                        if (g != null) handlers.add("组:" + g);
+                    }
+                }
+                if (handlers.isEmpty()) {
+                    String owner = row.get("owner") == null ? null : String.valueOf(row.get("owner")).trim();
+                    if (owner != null && !owner.isEmpty()) handlers.add(owner);
+                }
+            }
+            row.put("handlers", new ArrayList<>(handlers));
+        }
+    }
+
+    private static String firstText(JsonNode node, String... fields) {
+        if (node == null || node.isNull() || node.isMissingNode()) return null;
+        for (String f : fields) {
+            JsonNode v = node.path(f);
+            if (!v.isMissingNode() && !v.isNull()) {
+                String s = v.asText("").trim();
+                if (!s.isEmpty() && !"null".equalsIgnoreCase(s)) return s;
+            }
+        }
+        return null;
     }
 
     public Map<String, Object> started(String username, int page, int size) {
@@ -320,10 +387,11 @@ public class TaskService {
             row.put("name", n.path("name").asText(null));
             row.put("processInstanceId", n.path("processInstanceId").asText(null));
             row.put("processDefinitionId", n.path("processDefinitionId").asText(null));
-            row.put("assignee", n.path("assignee").asText(null));
-            row.put("owner", n.path("owner").asText(null));
-            row.put("createTime", n.path("createTime").asText(null));
-            row.put("endTime", n.path("endTime").asText(null));
+            row.put("assignee", firstText(n, "assignee"));
+            row.put("owner", firstText(n, "owner"));
+            // Flowable 返回 createTime，Camunda 7 返回 created，历史任务返回 startTime
+            row.put("createTime", firstText(n, "createTime", "created", "startTime"));
+            row.put("endTime", firstText(n, "endTime"));
             row.put("durationInMillis", n.path("durationInMillis").asText(null));
             row.put("taskDefinitionKey", n.path("taskDefinitionKey").asText(n.path("taskDefinitionKey").asText(null)));
             row.put("claimable", n.path("assignee").isNull() || n.path("assignee").asText("").isEmpty());
