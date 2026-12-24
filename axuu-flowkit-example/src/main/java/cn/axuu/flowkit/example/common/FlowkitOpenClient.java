@@ -55,18 +55,30 @@ public class FlowkitOpenClient {
         return flowableSdk;
     }
 
-    public JsonNode startProcess(String authCode, String client, String operator, String idemKey,
-                                 String engine, String processKey, String businessKey,
-                                 String callbackUrl, Map<String, Object> variables) {
+    public String defaultCallbackUrl() {
+        return defaultCallbackUrl;
+    }
+
+    public cn.axuu.flowkit.open.client.FlowkitOpenClient defaultSdk() {
+        return sdkOf("camunda").withAuth(defaultAuthCode, defaultClient);
+    }
+
+    public cn.axuu.flowkit.open.client.FlowkitOpenClient resolveSdk(String engine, String authCode, String client) {
         String code = (authCode != null && !authCode.isBlank()) ? authCode.trim() : defaultAuthCode;
         if (code == null || code.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少开放接口授权码（请传 X-FK-App 或配置 FLOWKIT_OPEN_AUTH_CODE）");
         }
         String cli = (client != null && !client.isBlank()) ? client.trim() : defaultClient;
+        return sdkOf(engine).withAuth(code, cli);
+    }
+
+    public JsonNode startProcess(String authCode, String client, String operator, String idemKey,
+                                 String engine, String processKey, String businessKey,
+                                 String callbackUrl, Map<String, Object> variables) {
         String op = (operator != null && !operator.isBlank()) ? operator.trim() : "admin";
         String cb = (callbackUrl != null && !callbackUrl.isBlank()) ? callbackUrl.trim() : defaultCallbackUrl;
 
-        var sdk = sdkOf(engine).withAuth(code, cli);
+        var sdk = resolveSdk(engine, authCode, client);
         try {
             StartResult res = sdk.startInstance(op,
                     new StartInstanceReq(processKey, businessKey, cb, variables == null ? Map.of() : variables),

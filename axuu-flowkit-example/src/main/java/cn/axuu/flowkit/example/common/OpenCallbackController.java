@@ -11,6 +11,9 @@ import cn.axuu.flowkit.example.initiation.mapper.BudgetChangeMapper;
 import cn.axuu.flowkit.example.initiation.mapper.ProjInitiationMapper;
 import cn.axuu.flowkit.example.leave.entity.SampleLeave;
 import cn.axuu.flowkit.example.leave.mapper.SampleLeaveMapper;
+import cn.axuu.flowkit.open.client.workflow.AbstractWorkflowHandler;
+import cn.axuu.flowkit.open.client.workflow.WorkflowCallbackDispatcher;
+import cn.axuu.flowkit.open.client.workflow.WorkflowCallbackDispatcher.DispatchResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,27 +21,32 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 /**
- * 接收引擎开放接入回调：办结回调（event=process.completed）回写单据终态，通知回调（event=process.notify）承接催办/退回/撤回/加签/抄送提醒。
+ * 接收引擎开放接入回调：优先通过 {@link WorkflowCallbackDispatcher} 按 {@code processKey} 自动分发至对应的
+ * {@link AbstractWorkflowHandler}（含幂等判定）；未注册 Handler 的示例单据回落至下方兜底分支。
  */
 @RestController
 @RequestMapping("/api/biz/hooks")
 public class OpenCallbackController {
     private static final Logger log = LoggerFactory.getLogger(OpenCallbackController.class);
 
+    private final WorkflowCallbackDispatcher dispatcher;
     private final SampleLeaveMapper leaveMapper;
     private final ProjInitiationMapper initiationMapper;
     private final BudgetChangeMapper budgetChangeMapper;
     private final GrainReceiptMapper grainReceiptMapper;
     private final RotationPlanMapper rotationPlanMapper;
 
-    public OpenCallbackController(SampleLeaveMapper leaveMapper,
+    public OpenCallbackController(List<AbstractWorkflowHandler<?>> handlers,
+                                  SampleLeaveMapper leaveMapper,
                                   ProjInitiationMapper initiationMapper,
                                   BudgetChangeMapper budgetChangeMapper,
                                   GrainReceiptMapper grainReceiptMapper,
                                   RotationPlanMapper rotationPlanMapper) {
+        this.dispatcher = new WorkflowCallbackDispatcher(handlers);
         this.leaveMapper = leaveMapper;
         this.initiationMapper = initiationMapper;
         this.budgetChangeMapper = budgetChangeMapper;
@@ -48,6 +56,10 @@ public class OpenCallbackController {
 
     @PostMapping("/flowkit")
     public Map<String, Object> onFlowCompleted(@RequestBody Map<String, Object> body) {
+        DispatchResult dispatched = dispatcher.dispatch(body);
+        if (dispatched.matched()) {
+            return dispatched.toMap();
+        }
         String event = str(body.get("event"));
         String bk = str(body.get("businessKey"));
         String pid = str(body.get("processInstanceId"));

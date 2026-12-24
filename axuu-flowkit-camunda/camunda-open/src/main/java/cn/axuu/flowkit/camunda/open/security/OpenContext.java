@@ -53,7 +53,8 @@ public final class OpenContext {
 
     public static void markError(String err) {
         OpenContext c = CUR.get();
-        if (c != null && err != null && !err.isBlank()) c.errorMsg = err;
+        if (c != null && err != null && !err.isBlank())
+            c.errorMsg = err;
     }
 
     public static void clear() {

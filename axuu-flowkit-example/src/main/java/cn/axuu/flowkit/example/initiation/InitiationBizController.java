@@ -7,6 +7,7 @@ import cn.axuu.flowkit.example.initiation.entity.BudgetChange;
 import cn.axuu.flowkit.example.initiation.entity.ProjInitiation;
 import cn.axuu.flowkit.example.initiation.mapper.BudgetChangeMapper;
 import cn.axuu.flowkit.example.initiation.mapper.ProjInitiationMapper;
+import cn.axuu.flowkit.open.client.workflow.WorkflowExecutionResult;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,13 +31,16 @@ public class InitiationBizController {
     private final ProjInitiationMapper initiationMapper;
     private final BudgetChangeMapper budgetChangeMapper;
     private final FlowkitOpenClient openClient;
+    private final InitiationWorkflowHandler initiationWorkflowHandler;
 
     public InitiationBizController(ProjInitiationMapper initiationMapper,
                                    BudgetChangeMapper budgetChangeMapper,
-                                   FlowkitOpenClient openClient) {
+                                   FlowkitOpenClient openClient,
+                                   InitiationWorkflowHandler initiationWorkflowHandler) {
         this.initiationMapper = initiationMapper;
         this.budgetChangeMapper = budgetChangeMapper;
         this.openClient = openClient;
+        this.initiationWorkflowHandler = initiationWorkflowHandler;
     }
 
     @GetMapping
@@ -74,10 +78,16 @@ public class InitiationBizController {
         row.setPacked(bool(body.get("packed")) ? 1 : 0);
         row.setHoursPlan(dec(body.get("hoursPlan"), BigDecimal.ZERO));
         row.setBudgetTotal(dec(body.get("budgetTotal"), BigDecimal.ZERO));
-        row.setStatus("IN_APPROVAL");
         row.setEngine(engine);
-        initiationMapper.insert(row);
 
+        if (initiationWorkflowHandler.processKey().equals(processKey)) {
+            WorkflowExecutionResult flow = initiationWorkflowHandler.submitWithAuth(
+                    row, engine, authCode, client, row.getApplicant(), str(body.get("callbackUrl"), null));
+            return Map.of("order", row, "flow", flow.raw() != null ? flow.raw() : flow);
+        }
+
+        row.setStatus("IN_APPROVAL");
+        initiationMapper.insert(row);
         Map<String, Object> vars = new LinkedHashMap<>();
         vars.put("initiationId", row.getId());
         vars.put("projectName", row.getProjectName());

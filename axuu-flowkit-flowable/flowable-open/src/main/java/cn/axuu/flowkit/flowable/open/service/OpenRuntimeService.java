@@ -115,6 +115,11 @@ public class OpenRuntimeService {
 
         vars.put("_flowkit_start_by", ctx.operator);
         vars.put("_flowkit_system", ctx.systemCode);
+        vars.put(cn.axuu.flowkit.flowable.open.engine.OpenTaskHookService.VAR_PROCESS_KEY, processKey);
+        vars.put(cn.axuu.flowkit.flowable.open.engine.OpenTaskHookService.VAR_BUSINESS_KEY, bk);
+        if (callbackUrl != null && !callbackUrl.isBlank()) {
+            vars.put(cn.axuu.flowkit.flowable.open.engine.OpenTaskHookService.VAR_CALLBACK_URL, callbackUrl);
+        }
         if (ctx.tenantId != null) vars.put("_flowkit_tenant", ctx.tenantId);
         OpenEngineAdapter.StartedInfo started = engine.startProcess(def.id(), bk, vars);
         store.insertBizInstance(ctx.grantId, ctx.systemCode, ctx.env, ctx.tenantId, started.processInstanceId(),

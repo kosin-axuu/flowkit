@@ -33,6 +33,12 @@ public class OpenTaskAssignConfig implements EngineConfigurationConfigurer<Sprin
     public static final String VAR_NEXT_ASSIGNEES = "_flowkit_next_assignees";
     public static final String VAR_OVERRIDE_KEYS = "_flowkit_override_keys";
 
+    private final OpenTaskHookService hookService;
+
+    public OpenTaskAssignConfig(OpenTaskHookService hookService) {
+        this.hookService = hookService;
+    }
+
     @Override
     public void configure(SpringProcessEngineConfiguration config) {
         List<org.flowable.common.engine.api.delegate.event.FlowableEventListener> listeners = config.getEventListeners();
@@ -40,11 +46,16 @@ public class OpenTaskAssignConfig implements EngineConfigurationConfigurer<Sprin
             listeners = new ArrayList<>();
             config.setEventListeners(listeners);
         }
-        listeners.add(new AbstractFlowableEngineEventListener(Set.of(FlowableEngineEventType.TASK_CREATED)) {
+        listeners.add(new AbstractFlowableEngineEventListener(
+                Set.of(FlowableEngineEventType.TASK_CREATED, FlowableEngineEventType.TASK_COMPLETED)) {
             @Override
             public void onEvent(FlowableEvent event) {
                 if (event instanceof FlowableEntityEvent entityEvent && entityEvent.getEntity() instanceof TaskEntity task) {
-                    onTaskCreate(task);
+                    if (event.getType() == FlowableEngineEventType.TASK_CREATED) {
+                        onTaskCreate(task);
+                    } else if (event.getType() == FlowableEngineEventType.TASK_COMPLETED) {
+                        onTaskComplete(task);
+                    }
                 }
             }
 
@@ -66,23 +77,75 @@ public class OpenTaskAssignConfig implements EngineConfigurationConfigurer<Sprin
             task.removeVariable(VAR_NEXT_ASSIGNEES);
             clearExistingAssignees(task);
             applyTokens(task, nextTokens);
-            return;
-        }
-
-        // 2. 按 nodeAssignees[taskDefinitionKey] 覆盖或兜底填充
-        Object mapRaw = task.getVariable(VAR_NODE_ASSIGNEES);
-        if (mapRaw instanceof Map<?, ?> nodeMap && nodeMap.containsKey(taskKey)) {
-            boolean forceOverride = consumeOverrideKey(task, taskKey);
-            boolean empty = (task.getAssignee() == null || task.getAssignee().isBlank())
-                    && (task.getCandidates() == null || task.getCandidates().isEmpty());
-            if (forceOverride || empty) {
-                List<String> tokens = extractTokens(nodeMap.get(taskKey));
-                if (!tokens.isEmpty()) {
-                    if (forceOverride) clearExistingAssignees(task);
-                    applyTokens(task, tokens);
+        } else {
+            // 2. 按 nodeAssignees[taskDefinitionKey] 覆盖或兜底填充
+            Object mapRaw = task.getVariable(VAR_NODE_ASSIGNEES);
+            if (mapRaw instanceof Map<?, ?> nodeMap && nodeMap.containsKey(taskKey)) {
+                boolean forceOverride = consumeOverrideKey(task, taskKey);
+                boolean empty = (task.getAssignee() == null || task.getAssignee().isBlank())
+                        && (task.getCandidates() == null || task.getCandidates().isEmpty());
+                if (forceOverride || empty) {
+                    List<String> tokens = extractTokens(nodeMap.get(taskKey));
+                    if (!tokens.isEmpty()) {
+                        if (forceOverride) clearExistingAssignees(task);
+                        applyTokens(task, tokens);
+                    }
                 }
             }
         }
+
+        // 3. 异步推送 task.created 节点到达回调（仅对配置了 callbackUrl 的开放实例生效）
+        String callbackUrl = strVar(task, OpenTaskHookService.VAR_CALLBACK_URL);
+        if (callbackUrl != null) {
+            List<String> candUsers = new ArrayList<>();
+            List<String> candGroups = new ArrayList<>();
+            if (task.getCandidates() != null) {
+                for (IdentityLink l : task.getCandidates()) {
+                    if (l.getUserId() != null) candUsers.add(l.getUserId());
+                    if (l.getGroupId() != null) candGroups.add(l.getGroupId());
+                }
+            }
+            hookService.onTaskCreatedAsync(
+                    callbackUrl,
+                    strVar(task, OpenTaskHookService.VAR_PROCESS_KEY),
+                    strVar(task, OpenTaskHookService.VAR_BUSINESS_KEY),
+                    task.getProcessInstanceId(),
+                    task.getId(),
+                    taskKey,
+                    task.getName(),
+                    task.getAssignee(),
+                    candUsers,
+                    candGroups
+            );
+        }
+    }
+
+    void onTaskComplete(TaskEntity task) {
+        String callbackUrl = strVar(task, OpenTaskHookService.VAR_CALLBACK_URL);
+        if (callbackUrl == null) return;
+        Object approvedRaw = task.getVariable("approved");
+        Boolean approved = approvedRaw instanceof Boolean b ? b
+                : (approvedRaw != null && "true".equalsIgnoreCase(String.valueOf(approvedRaw)) ? Boolean.TRUE
+                : (approvedRaw != null && "false".equalsIgnoreCase(String.valueOf(approvedRaw)) ? Boolean.FALSE : null));
+        hookService.checkBeforeComplete(
+                callbackUrl,
+                strVar(task, OpenTaskHookService.VAR_PROCESS_KEY),
+                strVar(task, OpenTaskHookService.VAR_BUSINESS_KEY),
+                task.getProcessInstanceId(),
+                task.getId(),
+                task.getTaskDefinitionKey(),
+                task.getName(),
+                task.getAssignee(),
+                approved,
+                task.getVariables()
+        );
+    }
+
+    private static String strVar(TaskEntity task, String name) {
+        Object v = task.getVariable(name);
+        if (v == null) return null;
+        String s = String.valueOf(v).trim();
+        return s.isEmpty() ? null : s;
     }
 
     public static List<String> extractTokens(Object raw) {

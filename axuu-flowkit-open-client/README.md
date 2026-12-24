@@ -17,7 +17,9 @@
 
 ## 2. 包结构与类职责说明
 
-源码位于 `cn.axuu.flowkit.open.client`（共 5 个类）：
+源码分为两个包：
+
+- **基础客户端包 `cn.axuu.flowkit.open.client`**（5 个类）：
 
 | 类名 | 职责与作用 |
 |---|---|
@@ -26,6 +28,16 @@
 | `OpenModels` | **强类型请求与响应 DTO 集合**（13 个 Java 17 `record`，与引擎端 `OpenRequests` 字段完全一致，均带 `@JsonIgnoreProperties(ignoreUnknown = true)`）：<br>- 请求体：`AccessApplyReq`、`StartInstanceReq`、`CompleteTaskReq`、`ReturnTaskReq`、`SignTaskReq`、`CcReq`<br>- 响应体：`ApplyResult`、`ApplyStatus`、`StartResult`、`CurrentNode`、`InstanceInfo`、`ReturnableNode`、`DeployResult` |
 | `OpenScopes` | **常量类**：集中声明 13 项可申请动作 Scope（`INSTANCE_*`、`TASK_*`、`ALL_ACTIONS`）、调用端类型（`CLIENT_WEB` / `CLIENT_APP` / `CLIENT_SERVER`）与环境标识（`ENV_DEV` / `ENV_TEST` / `ENV_PROD`）。 |
 | `FlowkitOpenException` | **统一运行时异常**：封装服务端返回的 HTTP 状态码（`getHttpStatus()`，网络或本地序列化异常为 `0`）与可读错误信息（自动解析引擎 `ApiResponse.error`）。 |
+
+- **流程全生命周期模板框架 `cn.axuu.flowkit.open.client.workflow`**（5 个类，可选引入，纯 Java 零 Spring 依赖）：
+
+| 类名 | 职责与作用 |
+|---|---|
+| `AbstractWorkflowHandler<T>` | **模板方法抽象基类**：固化「加锁 → 前置钩子 → 调引擎 SDK → 后置钩子 → 异常补偿 → 解锁」的标准骨架（`final` 方法覆盖 `start` / `approve` / `reject` / `complete` / `returnTask` / `withdraw` / `transfer` / `delegate` / `resolve` / `sign` / `cc` 及办结/通知回调）；子类只需实现 `processKey()`、`businessKeyOf(T)`、`buildStartVariables(T, StartContext)` 三个必填方法，按需覆写生命周期与幂等钩子（`beforeStart`、`afterStart`、`onStartError`、`resolveNextAssignees`、`isCallbackProcessed`、`onApproved`、`onRejected`、`onCompleted`、`onNotify` 等）。 |
+| `WorkflowCallbackDispatcher` | **统一回调分发器**：按 `processKey()` 注册全部 `AbstractWorkflowHandler<?>`，单回调入口只需调用 `dispatcher.dispatchToMap(body)` 即可自动按 `event`（`process.completed` / `process.notify`）与 `processKey` 路由并执行并发锁与幂等判定。 |
+| `WorkflowLock` | **可选并发锁 SPI**：定义 `tryLock(String key)` / `unlock(String key)`，默认 `WorkflowLock.NOOP` 无锁直通，接入方可基于 Redis / Redisson / 数据库锁自行实现并注入。 |
+| `WorkflowContexts` | **上下文与回调事件 DTO 集合**：包含 `StartContext<T>`、`CompleteContext`、`ReturnContext`、`TransferContext`、`DelegateContext`、`SignContext`、`CcContext`、`CallbackEvent`、`NotifyEvent`。 |
+| `WorkflowExecutionResult` | **发起结果包装**：封装 `engine` / `tenantId` / `processKey` / `businessKey` / `processInstanceId` / `definitionId` 与原始 `StartResult`。 |
 
 ---
 
@@ -98,3 +110,51 @@ client.completeTask("boss", taskId, new CompleteTaskReq("同意", Map.of("approv
 ### 多租户 / 多授权码复用
 
 `FlowkitOpenClient` 线程安全，建议在业务系统中注册为单例 Bean，每次调用显式传入当前业务操作人 `operator`。如需按租户或业务线动态切换授权码，可调用 `client.withAuth(authCode, OpenScopes.CLIENT_WEB)` 复用底层 `HttpClient` 连接池。
+
+---
+
+## 6. 流程全生命周期模板框架（推荐）
+
+业务方可通过继承 `AbstractWorkflowHandler<T>` 将每类审批单据的**发起、办理、退回、撤回、转办、委派、加签、抄送、办结回调与通知回调**统一收口到一个处理器类中，并借助 `WorkflowLock` 与 `isCallbackProcessed` 获得并发锁保护和回调幂等保障：
+
+```java
+public class LeaveWorkflowHandler extends AbstractWorkflowHandler<LeaveOrder> {
+    public LeaveWorkflowHandler(FlowkitOpenClient client, WorkflowLock lock) {
+        super(client, lock); // 无分布式锁需求时可直接 super(client)
+    }
+
+    @Override public String processKey() { return "biz_leave"; }
+    @Override protected String businessKeyOf(LeaveOrder biz) { return biz.getBizNo(); }
+
+    @Override
+    protected Map<String, Object> buildStartVariables(LeaveOrder biz, StartContext<LeaveOrder> ctx) {
+        return Map.of("days", biz.getDays(), "reason", biz.getReason());
+    }
+
+    @Override protected void beforeStart(LeaveOrder biz, StartContext<LeaveOrder> ctx) { /* 校验并落库 */ }
+    @Override protected void afterStart(LeaveOrder biz, WorkflowExecutionResult res, StartContext<LeaveOrder> ctx) { /* 回写 processInstanceId */ }
+    @Override protected void onStartError(LeaveOrder biz, StartContext<LeaveOrder> ctx, RuntimeException ex) { /* 异常补偿 */ }
+    @Override protected boolean isCallbackProcessed(CallbackEvent e) { /* 查询单据是否已终态，防重入 */ return false; }
+    @Override protected void onApproved(CallbackEvent e) { /* 审批通过业务动作 */ }
+    @Override protected void onRejected(CallbackEvent e) { /* 审批驳回业务动作 */ }
+    @Override protected void onNodeEntered(TaskEvent e) { /* 流程到达指定节点（task.created）时触发外部业务 */ }
+    @Override protected GuardDecision checkNodeBeforeComplete(TaskGuardEvent e) {
+        // 指定节点点击同意前校验前置业务是否完成（同时拦截业务端 SDK 与 Admin 后台点击审批）
+        if ("node_c".equals(e.nodeKey()) && e.isApproved() && !isReady(e.businessKey())) {
+            return GuardDecision.deny("前置事项尚未完成，暂不能审批通过");
+        }
+        return GuardDecision.allow();
+    }
+}
+```
+
+统一回调入口只需一行分发（完整示例见 `axuu-flowkit-example` 中的 `InitiationWorkflowHandler` 与 `OpenCallbackController`）：
+
+```java
+WorkflowCallbackDispatcher dispatcher = new WorkflowCallbackDispatcher(handlers);
+
+@PostMapping("/api/biz/hooks/flowkit")
+public Map<String, Object> onHook(@RequestBody Map<String, Object> body) {
+    return dispatcher.dispatchToMap(body);
+}
+```

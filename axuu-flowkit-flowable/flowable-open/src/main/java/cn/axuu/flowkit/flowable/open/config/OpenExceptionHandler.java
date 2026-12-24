@@ -22,6 +22,14 @@ public class OpenExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> other(Exception e) {
+        Throwable cur = e.getCause();
+        while (cur != null) {
+            if (cur instanceof BizException biz) {
+                OpenContext.markError(biz.getMessage());
+                return ResponseEntity.badRequest().body(ApiResponse.fail(biz.getMessage()));
+            }
+            cur = cur.getCause();
+        }
         String msg = e.getClass().getSimpleName() + ": " + e.getMessage();
         OpenContext.markError(msg);
         return ResponseEntity.internalServerError().body(ApiResponse.fail(msg));
